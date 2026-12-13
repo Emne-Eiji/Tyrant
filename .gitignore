@@ -1,0 +1,16 @@
+# Build output
+bin/
+obj/
+dist/
+*.user
+.vs/
+
+# Local WebView2 user data / extracted game files
+wwwroot/
+WebView2/
+
+# OS/editor noise
+Thumbs.db
+Desktop.ini
+*.swp
+.DS_Store
