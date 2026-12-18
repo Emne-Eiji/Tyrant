@@ -302,6 +302,8 @@ window.TYRANT_CAMPAIGN = (() => {
     "",
     "Original art, music, and code created for this project.",
     "Tyrian is a trademark of its respective owner; this is an unofficial fan remake.",
+    "",
+    "TYRANT v2.0 — 1995 VGA Pixel Edition",
   ];
 
   // ---------- challenge definitions (Prompt 4 §6) ----------

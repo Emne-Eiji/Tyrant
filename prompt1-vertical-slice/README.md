@@ -193,7 +193,7 @@ Verified live in Chromium via the browser harness (state assertions + screenshot
    ~2.3 ms/frame across the full-level soak — well inside the 16.7 ms budget —
    but real 60 fps rAF could not be measured in the throttled test tab.
 
-## Prompts 3–4 — complete game (v1.0.0)
+## Prompts 3–4 — complete game
 
 **Campaign:** 4 episodes, 27 level definitions (authored Colony Rim/Savara +
 seed-generated levels), branch points in Ep1–3 (permanent per file, greyed
@@ -253,19 +253,41 @@ bucketed) across 5 restarts. rAF frame-time guard auto-steps particle density
 after 2s of >33ms frames. (Real-hardware gamepad and on-device touch were
 exercised via synthetic events only — see limitations.)
 
+## v2.0 — 1995 VGA Pixel Edition (art overhaul)
+
+The whole game was re-skinned in an original, fully procedural 1995 VGA pixel-art
+style — no external image assets; every pixel is drawn in code at runtime:
+
+- **Pixel font renderer** (`src/pixelfont.js`): chunky 5×7 bitmap font with
+  Unicode glyph mapping, outlines, shadows and cached glyph canvases used for
+  all UI text.
+- **Art modules** (`src/artcore.js`, `artships.js`, `artenemies.js`,
+  `artboss.js`, `artfx.js`, `artui.js`): outlined ships, sidekicks, 3 boss hulls,
+  enemies, bullets, pickups, particles and explosion rings; ornate bronze/teal
+  HUD frames, panels, buttons, icons and a procedural TYRANT logo.
+- **Parallax backdrops** (`src/artbg.js`, `artbg2.js`, `artbg3.js`): 7 procedural
+  themes — `planet`, `canyon`, `space`, `city`, `station`, `core`, `alien` — plus
+  the title vista.
+- **All screens restyled**: title, menus, options, leaderboards, datacubes, boss
+  challenges, map, intros, shop (with live weapon simulator), pause, results,
+  game over, rewards, credits roll, score entry, mod picker and the cabinet-style
+  `index.html` page.
+- Gameplay, data tables, saves, controls, modes, debug hooks and the internal
+  540×720 resolution are unchanged; existing saves carry over.
+
 ## Known limitations (honest list)
 
-- **Art is programmer art**: sprites are drawn with canvas paths at runtime
-  (deliberately consistent, not Rosebud-style generated sprites). Terrain is
-  procedural rock outcrops / city blocks with parallax.
+- **Art is procedural**: every sprite, backdrop, HUD and menu pixel is generated
+  at runtime by code (no external image files). The v2.0 VGA pass is
+  original-inspired, not traced or copied from Tyrian.
 - **Catalogue tail is Prompt-3 stocked**: Gunship/Stalker hulls, HXS/Solar
   shields, Gravitron generator are in the data + shop UI (greyed "not stocked
-  here") but only purchasable when Prompt 3 shops open.
+  here") but only purchasable once the later shops open.
 - **Front/rear weapons cannot be sold into an empty slot** (a gun is always
   equipped; buying a replacement auto-sells the old one, downgrade refunds).
   Only sidekicks sell to empty.
-- **Shop screenshot verification pending** on a visible desktop window
-  (logic/state verified exhaustively; see Prompt 2 test 10).
+- **Shop** flows, layout and the live simulator were verified with state
+  assertions and headless Edge screenshots.
 - **Gamepad** code path exists (stick/D-pad menus, fire, sidekicks on B2/B3,
   toggle Y, Start pause, deadzone setting, disconnect auto-pause) but was not
   exercised with physical hardware in this environment.
@@ -280,10 +302,9 @@ exercised via synthetic events only — see limitations.)
   type and are not rescaled.
 - **Touch** verified via synthetic pointer events (stick moves ship, FIRE
   button fires); no physical mobile device test this session.
-- **P3/P4 screen screenshots** could not be captured (desktop window occluded
-  in the test harness); all screens were verified by state assertions +
-  console-error checks instead. Title/Gameplay/Results screenshots from the
-  Prompt 1 rounds remain representative of the in-flight rendering.
+- **Screen verification**: all screens were verified by state assertions,
+  zero-console-error checks, and headless Edge screenshots (title, menus, shop,
+  every backdrop theme, bosses, results, etc.).
 - **Pause music** restarts the chiptune pattern from step 0 on resume instead
   of continuing mid-bar (gameplay state itself resumes with no time jump).
 - **Spawn-carrier bays** are destructible parts, but the carrier hull remains
@@ -292,5 +313,3 @@ exercised via synthetic events only — see limitations.)
 - **Boss balance** measured with lead-targeting bot (58 s). A stationary
   non-leading player will take longer against the sine sweep — by design below
   90 s only with aimed/led fire.
-- No touch controls or full settings screen yet — Prompt 4. (Pause has
-  volume/mute/debug/reset; shop is in.)

@@ -7,11 +7,15 @@ economy, branching campaign, and a multi-part boss. All art is drawn in code
 and all audio is synthesised with WebAudio — no copied sprites, music, or
 trademarked assets.
 
+**v2.0 — 1995 VGA Pixel Edition:** a full visual overhaul built entirely from
+procedural pixel art — chunky outlined ships and bosses, lush parallax
+backdrops for every level theme, and an ornate retro HUD and menu system.
+
 ## Play it
 
 ### Native Windows app (recommended)
 
-Download `Tyrant-win-x64-v1.0.0.zip` from the
+Download `Tyrant-win-x64-v2.0.0.zip` from the
 [latest release](https://github.com/Emne-Eiji/Tyrant/releases), unzip, and run
 `Tyrant.exe`. One file, no installer. Requires the
 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/en-us/microsoft-edge/webview2/)
@@ -61,7 +65,7 @@ Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download):
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\native\build.ps1
 # -> dist\Tyrant-win-x64\Tyrant.exe  (single file, self-contained)
-# -> dist\Tyrant-win-x64-v1.0.0.zip
+# -> dist\Tyrant-win-x64-v2.0.0.zip
 ```
 
 Or publish manually:

@@ -8,13 +8,15 @@ Attach the art: `art/tyrant-keyart-wide.png` (banner), `art/tyrant-poster-portra
 
 **A fast, forced-forward shoot-'em-up built from scratch**, in the spirit of the 1995 VGA classics — original pixel art drawn in code, original chiptune-style music synthesised live, zero copied assets.
 
+**v2.0 — 1995 VGA Pixel Edition:** every ship, enemy, boss, bullet, explosion, backdrop, HUD frame and menu redrawn from scratch in chunky procedural VGA pixel art.
+
 You are a lone fighter over the **Colony Rim**. Credits are life out here: shoot, scoop up what drops, and spend it between sorties on hulls, shields, generators and guns — because the Gatekeeper gunship at the end of the lane does not care about your feelings.
 
 ## ⬇️ Download & play
 
 **Windows (single file, no installer):**
-https://github.com/Emne-Eiji/Tyrant/releases/tag/v1.0.0
-→ unzip `Tyrant-win-x64-v1.0.0.zip`, run `Tyrant.exe`.
+https://github.com/Emne-Eiji/Tyrant/releases/tag/v2.0.0
+→ unzip `Tyrant-win-x64-v2.0.0.zip`, run `Tyrant.exe`.
 Press **F11** for fullscreen.
 
 **In your browser:** open `index.html` from the repo — https://github.com/Emne-Eiji/Tyrant

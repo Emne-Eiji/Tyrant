@@ -6,11 +6,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>Tyrant</AssemblyName>
     <RootNamespace>Tyrant</RootNamespace>
+    <Version>2.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>icon\tyrant.ico</ApplicationIcon>
     <!-- Friendly metadata shown in Explorer / file properties -->
     <Product>TYRANT</Product>
-    <Description>TYRANT — Colony Rim. A native Windows build of the vertical shmup (WebView2 host, game embedded in the exe).</Description>
+    <Description>TYRANT v2.0 — 1995 VGA Pixel Edition. A native Windows build of the vertical shmup (WebView2 host, game embedded in the exe).</Description>
     <Authors>Emne-Eiji</Authors>
     <Company></Company>
     <Copyright>Original-inspired work. No copied Tyrian assets.</Copyright>
@@ -48,6 +49,36 @@
     </EmbeddedResource>
     <EmbeddedResource Include="..\prompt1-vertical-slice\src\audio.js">
       <LogicalName>TYRANTWWW__src__audio.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\pixelfont.js">
+      <LogicalName>TYRANTWWW__src__pixelfont.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artcore.js">
+      <LogicalName>TYRANTWWW__src__artcore.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artships.js">
+      <LogicalName>TYRANTWWW__src__artships.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artenemies.js">
+      <LogicalName>TYRANTWWW__src__artenemies.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artboss.js">
+      <LogicalName>TYRANTWWW__src__artboss.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artfx.js">
+      <LogicalName>TYRANTWWW__src__artfx.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artbg.js">
+      <LogicalName>TYRANTWWW__src__artbg.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artbg2.js">
+      <LogicalName>TYRANTWWW__src__artbg2.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artbg3.js">
+      <LogicalName>TYRANTWWW__src__artbg3.js</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\prompt1-vertical-slice\src\artui.js">
+      <LogicalName>TYRANTWWW__src__artui.js</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="..\prompt1-vertical-slice\src\game.js">
       <LogicalName>TYRANTWWW__src__game.js</LogicalName>

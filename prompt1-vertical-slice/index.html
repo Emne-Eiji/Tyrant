@@ -3,109 +3,308 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TYRANT — Colony Rim (Prompt 1 Vertical Slice)</title>
+<title>TYRANT v2.0 — 1995 VGA Pixel Edition</title>
 <style>
+  :root {
+    --navy-0: #04070f;
+    --navy-1: #081226;
+    --navy-2: #0d1b36;
+    --navy-3: #14284a;
+    --bronze: #b87333;
+    --bronze-hi: #e8b25a;
+    --gold: #f4d03f;
+    --gold-pale: #ffe9a8;
+    --teal: #7df9ff;
+    --teal-dim: #2b7a92;
+    --ink: #e8fbff;
+    --muted: #8fa3bd;
+    --dim: #5f7484;
+    --red: #ff8a75;
+    --green: #82e0aa;
+  }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; height: 100%; background: #05080e;
-    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-    color: #cfd8dc; overflow: hidden;
+    margin: 0; padding: 0; height: 100%; background: var(--navy-0);
+    font-family: ui-monospace, "Cascadia Mono", "Consolas", "Courier New", monospace;
+    color: var(--ink); overflow: hidden;
   }
-  /* 16:9 frame, portrait playfield centred, letterbox side panels */
+  /* Deep-space cabinet backdrop: starfield + nebula glow + scanlines */
   .frame {
     position: fixed; inset: 0;
-    display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch;
+    display: grid; grid-template-columns: minmax(200px, 1fr) auto minmax(200px, 1fr);
+    align-items: stretch;
     background:
-      radial-gradient(ellipse at 20% 30%, rgba(41,182,246,.10), transparent 55%),
-      radial-gradient(ellipse at 80% 70%, rgba(255,138,60,.08), transparent 55%),
-      repeating-linear-gradient(115deg, #0a0f16 0 26px, #0d141d 26px 52px);
+      radial-gradient(circle at 14% 18%, rgba(125,249,255,.55) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 82% 12%, rgba(255,233,168,.5) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 26% 74%, rgba(160,200,255,.4) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 70% 58%, rgba(255,255,255,.35) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 92% 86%, rgba(125,249,255,.4) 0 1px, transparent 1.6px),
+      radial-gradient(circle at 48% 40%, rgba(43,122,146,.30) 0 1px, transparent 1.6px),
+      radial-gradient(ellipse at 18% 22%, rgba(43,122,146,.22), transparent 54%),
+      radial-gradient(ellipse at 84% 78%, rgba(184,115,51,.18), transparent 56%),
+      repeating-linear-gradient(0deg, rgba(0,0,0,.18) 0 1px, transparent 1px 3px),
+      repeating-linear-gradient(115deg, #081022 0 26px, #0a1528 26px 52px);
+    background-size: 260px 260px, 310px 310px, 240px 240px, 280px 280px,
+      320px 320px, 200px 200px, 100% 100%, 100% 100%, 100% 4px, 100% 100%;
   }
+  .frame::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 48%, rgba(0,0,0,.55) 100%);
+  }
+  /* Side panels: gold-on-navy arcade instruction plates */
   .panel {
-    display: flex; flex-direction: column; justify-content: center; gap: .45rem;
-    padding: 1.2rem; min-width: 0; font-size: clamp(10px, 1.15vw, 13px); line-height: 1.5;
-    color: #7e97a5; text-transform: uppercase; letter-spacing: .06em;
+    position: relative; z-index: 1;
+    display: flex; flex-direction: column; justify-content: center; gap: .55rem;
+    padding: 1rem 1.1rem; min-width: 0; overflow: hidden;
+    font-size: clamp(10px, .92vw, 12.5px); line-height: 1.5;
+    color: #b9c9d8; letter-spacing: .04em;
   }
-  .panel.left { text-align: right; align-items: flex-end; }
-  .panel h1 { margin: 0; font-size: clamp(15px, 2.2vw, 26px); color: #7df9ff; letter-spacing: .18em; }
-  .panel h2 { margin: .6rem 0 0; font-size: clamp(11px, 1.3vw, 15px); color: #ffb347; letter-spacing: .14em; }
-  .panel .row { margin: 0; }
-  .panel b { color: #e8fbff; font-weight: 600; }
+  .panel.left { align-items: flex-end; text-align: right; }
+  .card {
+    position: relative; width: min(100%, 340px);
+    padding: .72rem .85rem .78rem;
+    background:
+      linear-gradient(180deg, rgba(16,32,58,.92), rgba(7,14,28,.94));
+    border: 1px solid rgba(125,249,255,.20);
+    border-top-color: rgba(232,178,90,.55);
+    border-radius: 4px;
+    box-shadow:
+      inset 0 0 0 1px rgba(4,8,18,.85),
+      inset 0 0 22px rgba(43,122,146,.14),
+      0 3px 0 rgba(3,6,12,.75),
+      0 8px 22px rgba(0,0,0,.45);
+  }
+  .card::before, .card::after {
+    content: ""; position: absolute; top: 5px; width: 3px; height: 3px;
+    background: var(--bronze-hi); box-shadow: 0 0 4px rgba(232,178,90,.6);
+  }
+  .card::before { left: 5px; }
+  .card::after { right: 5px; }
+  .panel.left .card::before { left: 5px; }
+  .brandline {
+    font-size: clamp(26px, 3.5vw, 46px); line-height: .95; font-weight: 900;
+    letter-spacing: .16em; margin: 0 0 .25rem;
+    color: var(--gold);
+    text-shadow:
+      0 2px 0 #7a3e12, 0 4px 0 #3b1d08, 0 6px 0 #140a04,
+      0 0 18px rgba(244,208,63,.38);
+  }
+  .ver {
+    margin: 0 0 .35rem; padding: .18rem 0; font-size: clamp(10px, 1vw, 13px);
+    color: var(--teal); letter-spacing: .18em; font-weight: 700;
+    border-top: 1px solid rgba(125,249,255,.22);
+    border-bottom: 1px solid rgba(201,143,58,.45);
+  }
+  .panel h2 {
+    display: flex; align-items: center; gap: .5rem;
+    margin: .1rem 0 .42rem; font-size: clamp(11px, 1vw, 13.5px);
+    color: var(--gold-pale); letter-spacing: .16em; font-weight: 700;
+    text-shadow: 0 1px 0 #3b1d08, 0 0 10px rgba(201,143,58,.35);
+  }
+  .panel.left h2 { flex-direction: row-reverse; }
+  .panel h2::after {
+    content: ""; flex: 1; height: 1px;
+    background: linear-gradient(90deg, rgba(201,143,58,.75), rgba(125,249,255,.15));
+  }
+  .panel.left h2::after {
+    background: linear-gradient(270deg, rgba(201,143,58,.75), rgba(125,249,255,.15));
+  }
+  .row { margin: .16rem 0; }
+  .panel b { color: var(--ink); font-weight: 700; }
+  .panel .gold { color: var(--gold); }
+  .panel .teal { color: var(--teal); }
+  .panel .warn { color: var(--red); }
+  .panel .fine {
+    margin-top: .3rem; padding-top: .4rem; font-size: .86em;
+    color: var(--dim); letter-spacing: .02em; line-height: 1.45;
+    border-top: 1px dotted rgba(143,163,189,.28);
+  }
   .stage {
+    position: relative; z-index: 1;
     display: flex; align-items: center; justify-content: center;
-    height: 100dvh; padding: 10px 0;
+    height: 100dvh; padding: 10px 12px;
   }
-  /* playfield 540x720 (3:4), scaled to fit height, never cropped/stretched */
+  /* Bronze arcade bezel around the 540x720 playfield */
+  .cabinet {
+    display: flex; flex-direction: column; gap: 7px;
+    padding: 10px 12px 8px;
+    background:
+      linear-gradient(160deg, #3a2a1c 0%, #8a5a2b 18%, #d29a4a 38%, #6e4521 58%, #c98f3a 78%, #33220f 100%);
+    border-radius: 12px;
+    border: 1px solid #f0c36a;
+    box-shadow:
+      inset 0 0 0 2px #1a1008,
+      inset 0 0 0 4px rgba(255,220,150,.22),
+      0 0 0 2px #0a0604,
+      0 0 42px rgba(125,249,255,.16),
+      0 26px 64px rgba(0,0,0,.78);
+  }
+  .marquee {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 3px 10px 4px; min-height: 28px;
+    background:
+      linear-gradient(180deg, #122a4e, #081326 58%, #050b18),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.04) 0 2px, transparent 2px 4px);
+    border: 1px solid #05070f;
+    border-radius: 4px;
+    box-shadow: inset 0 1px 0 rgba(125,249,255,.22), inset 0 -1px 0 rgba(201,143,58,.45);
+  }
+  .marquee .m-title {
+    font-weight: 900; letter-spacing: .22em; font-size: 14px; color: var(--gold);
+    text-shadow: 0 1px 0 #6e3b10, 0 2px 0 #1b0d04, 0 0 10px rgba(244,208,63,.45);
+  }
+  .marquee .m-sub {
+    font-size: 9.5px; letter-spacing: .16em; color: var(--teal); white-space: nowrap;
+  }
+  .marquee .m-ver {
+    font-size: 9.5px; letter-spacing: .14em; color: var(--gold-pale); white-space: nowrap;
+  }
   .game-wrap {
-    height: min(100dvh - 20px, calc((100dvw - 40px) * 1.3333));
+    position: relative; overflow: hidden;
+    height: min(calc(100dvh - 114px), calc((100dvw - 80px) * 1.3333));
     aspect-ratio: 540 / 720;
-    box-shadow: 0 0 0 2px #1d2f3f, 0 0 42px rgba(41,182,246,.22), 0 24px 60px rgba(0,0,0,.7);
-    background: #000;
+    background: #02040a;
+    border: 2px solid #05070f;
+    border-radius: 5px;
+    box-shadow:
+      inset 0 0 0 1px rgba(232,178,90,.35),
+      0 0 0 1px rgba(125,249,255,.14),
+      0 0 26px rgba(43,122,146,.35);
+  }
+  .game-wrap::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+    background:
+      repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0 1px, transparent 1px 3px),
+      radial-gradient(ellipse at 50% 45%, transparent 56%, rgba(0,0,0,.34) 100%);
+    mix-blend-mode: multiply;
+  }
+  .game-wrap::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+    border-radius: 3px;
+    box-shadow: inset 0 0 18px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.06);
   }
   canvas#game {
+    position: relative; z-index: 1;
     width: 100%; height: 100%; display: block;
     image-rendering: pixelated; image-rendering: crisp-edges;
-    background: #0b0f14;
+    background: #05070f;
     touch-action: none;
+    outline: none;
   }
-  @media (max-width: 760px) { .panel { display: none; } .frame { grid-template-columns: 1fr; } }
+  .cab-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 0 4px; min-height: 18px;
+    font-size: 9px; letter-spacing: .14em; color: #2a190c; font-weight: 700;
+    text-shadow: 0 1px 0 rgba(255,225,160,.35);
+  }
+  .cab-foot .lamp {
+    display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%;
+    background: #ff5d3a; box-shadow: 0 0 6px #ff5d3a, 0 0 2px #fff inset; vertical-align: middle;
+  }
+  @media (max-width: 1080px) {
+    .panel { display: none; }
+    .frame { grid-template-columns: 1fr; }
+    .stage { padding: 8px; }
+    .game-wrap {
+      height: min(calc(100dvh - 104px), calc((100dvw - 52px) * 1.3333));
+    }
+  }
+  @media (max-width: 560px) {
+    .cabinet { padding: 6px 6px 4px; gap: 4px; }
+    .marquee { min-height: 22px; padding: 2px 6px; }
+    .marquee .m-sub { display: none; }
+    .game-wrap { height: min(calc(100dvh - 78px), calc((100dvw - 28px) * 1.3333)); }
+    .cab-foot { display: none; }
+  }
 </style>
 </head>
 <body>
 <div class="frame">
   <aside class="panel left">
-    <div>
-      <h1>TYRANT</h1>
-      <p class="row">Colony Rim + Savara — Prompts 1–2</p>
-      <p class="row">Vertical shmup · 1995 homage</p>
+    <div class="card">
+      <h1 class="brandline">TYRANT</h1>
+      <p class="ver">v2.0 · 1995 VGA PIXEL EDITION</p>
+      <p class="row"><b>Prompts 1–4 complete</b> — full branching campaign, shop, arcade, timed, endless and boss modes.</p>
+      <p class="row">Original vertical shooter · procedural pixel art &amp; chiptune sound.</p>
     </div>
-    <div>
-      <h2>Ship</h2>
-      <p class="row"><b>Hull</b> permanent damage</p>
-      <p class="row"><b>Shield</b> soaks first, regenerates</p>
-      <p class="row"><b>Generator</b> firing drains energy</p>
+    <div class="card">
+      <h2>Ship Systems</h2>
+      <p class="row"><b>Hull</b> ← <b>Shield</b> (regenerates) ← <b>Generator</b></p>
+      <p class="row">Firing drains energy; at zero the generator locks until it reaches 25.</p>
+      <p class="row">Core hitbox stays ~12px on every hull — only the sprite grows.</p>
+      <p class="row"><span class="teal">K / L</span> sidekick skills · <span class="teal">Enter</span> toggles rear mode.</p>
+      <p class="row">Generator tiers gate weapon power <span class="gold">Lv1–10</span>.</p>
     </div>
-    <div>
-      <h2>Boss</h2>
-      <p class="row">Kill both turrets → core exposed</p>
-      <p class="row">Below 50% HP: 5-way spreads + drones</p>
+    <div class="card">
+      <h2>VGA Art Pass</h2>
+      <p class="row">7 parallax backdrop themes · 3 boss hulls · pixel bitmap font.</p>
+      <p class="row">Datacubes 1–14 · Boss Rush · Challenges · Super Tyrian · New Game+.</p>
+      <p class="row fine">Original-inspired fan work. Not affiliated with Tyrian, Eclipse Software or Epic MegaGames.</p>
     </div>
   </aside>
 
-  <div class="stage">
-    <div class="game-wrap">
-      <canvas id="game" width="540" height="720" tabindex="0" aria-label="TYRANT game canvas"></canvas>
+  <main class="stage">
+    <div class="cabinet">
+      <div class="marquee">
+        <span class="m-title">TYRANT</span>
+        <span class="m-sub">VGA PIXEL EDITION · 1995 HOMAGE</span>
+        <span class="m-ver">v2.0.0</span>
+      </div>
+      <div class="game-wrap">
+        <canvas id="game" width="540" height="720" tabindex="0" aria-label="TYRANT game canvas — v2.0 pixel edition"></canvas>
+      </div>
+      <div class="cab-foot">
+        <span><span class="lamp"></span>CREDIT READY</span>
+        <span>60 Hz · PROMPTS 1–4 COMPLETE</span>
+        <span>540 × 720</span>
+      </div>
     </div>
-  </div>
+  </main>
 
   <aside class="panel">
-    <div>
+    <div class="card">
       <h2>Controls</h2>
-      <p class="row"><b>WASD / Arrows</b> move</p>
-      <p class="row"><b>Space / J</b> fire front + rear</p>
-      <p class="row"><b>Enter</b> rear mode Splitter/Concentrate</p>
-      <p class="row"><b>P / Esc</b> pause · <b>M</b> mute · <b>R</b> restart (end screens)</p>
-      <p class="row">Gamepad: stick + B1 fire, B4 toggle, Start pause</p>
+      <p class="row"><b>Move</b> — WASD / Arrows / gamepad stick</p>
+      <p class="row"><b>Fire</b> — Space / J (front + rear)</p>
+      <p class="row"><b>Rear mode</b> — Enter · <b>Sidekicks</b> — K / L</p>
+      <p class="row"><b>Pause</b> — P / Esc · <b>Mute</b> — M</p>
+      <p class="row"><b>2P</b> — Arrows + Numpad0 / Numpad1</p>
+      <p class="row"><b>Menus</b> — arrows to move · Enter / Esc · gamepad</p>
     </div>
-    <div>
-      <h2>Objective</h2>
-      <p class="row">Survive the waves · grab credits + orbs</p>
-      <p class="row">Destroy the Gatekeeper · bank your credits</p>
+    <div class="card">
+      <h2>Game Modes</h2>
+      <p class="row"><b>Campaign</b> — 4 episodes, branches, modifiers, shop</p>
+      <p class="row"><b>Arcade</b> — 1P or 2P six-level run, orb power-ups</p>
+      <p class="row"><b>Timed Battle</b> — 5:00 score attack on three stages</p>
+      <p class="row"><b>Endless</b> — seeded procedural sectors</p>
+      <p class="row"><b>Boss Rush · Challenges · Super Tyrian</b></p>
     </div>
-    <div>
+    <div class="card">
       <h2>Economy</h2>
-      <p class="row">Credits bank on level complete → shop opens.</p>
-      <p class="row">Buy / upgrade / sell between levels.</p>
-      <p class="row">Generators gate weapon power. Death keeps earned credits.</p>
+      <p class="row">Credits bank on level complete, then the shop opens.</p>
+      <p class="row">Buy, upgrade and sell between missions; death keeps credits earned in that level.</p>
+      <p class="row">Hard clears unlock <span class="gold">Impossible</span>, <span class="gold">Boss Rush</span> and a prototype hull.</p>
+      <p class="row fine">All sprites, backdrops, HUD, fonts and audio are generated in code — no external assets.</p>
     </div>
   </aside>
 </div>
 
+<script src="src/pixelfont.js"></script>
 <script src="src/data.js"></script>
 <script src="src/catalogue.js"></script>
 <script src="src/campaign.js"></script>
 <script src="src/extra.js"></script>
 <script src="src/weapons.js"></script>
 <script src="src/audio.js"></script>
+<script src="src/artcore.js"></script>
+<script src="src/artships.js"></script>
+<script src="src/artenemies.js"></script>
+<script src="src/artboss.js"></script>
+<script src="src/artfx.js"></script>
+<script src="src/artbg.js"></script>
+<script src="src/artbg2.js"></script>
+<script src="src/artbg3.js"></script>
+<script src="src/artui.js"></script>
 <script src="src/game.js"></script>
 </body>
 </html>

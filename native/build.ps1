@@ -3,7 +3,7 @@
 # Requires: .NET SDK 8  (winget install Microsoft.DotNet.SDK.8)
 param(
     [string]$Configuration = "Release",
-    [string]$Version = "1.0.0"
+    [string]$Version = "2.0.0"
 )
 
 $ErrorActionPreference = "Stop"

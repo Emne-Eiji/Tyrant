@@ -254,6 +254,7 @@
     return t === "on" || (t === "auto" && isTouchDevice);
   }
   const TOUCH_FIRE = { x: PW - 66, y: PH - 168, r: 36 };
+  const TOUCH_PAUSE = { x: PW - 24, y: 78, r: 15 };
   function canvasPos(e) {
     const r = cvs.getBoundingClientRect();
     return { x: (e.clientX - r.left) * PW / r.width, y: (e.clientY - r.top) * PH / r.height };
@@ -262,7 +263,7 @@
     if (e.pointerType === "mouse" || screen !== "play" || !touchEnabled()) return;
     e.preventDefault();
     const p = canvasPos(e);
-    if (Math.hypot(p.x - (PW - 26), p.y - 20) < 24) { openPause(); return; }
+    if (Math.hypot(p.x - TOUCH_PAUSE.x, p.y - TOUCH_PAUSE.y) < TOUCH_PAUSE.r + 9) { openPause(); return; }
     if (Math.hypot(p.x - TOUCH_FIRE.x, p.y - TOUCH_FIRE.y) < TOUCH_FIRE.r + 8) { touchFire = true; touchVec.fireId = e.pointerId; return; }
     const dl = sideDef("sideL"), dr = sideDef("sideR");
     if (dl && dl.type === "MANUAL" && Math.hypot(p.x - (PW - 66), p.y - (PH - 248)) < 26) { useManual("sideL"); return; }
@@ -2213,8 +2214,8 @@
             A.push({ id: "up", label: "POWER + " + cost.toLocaleString() + "cr", disabled: !afford(cost), reason: "Need " + (cost - save.credits).toLocaleString() + "cr more" });
           }
         }
-        if (lv > 1) A.push({ id: "down", label: "POWER − (refund " + CAT.upgradeCost(priceOf(def), lv - 1).toLocaleString() + ")" });
-        A.push({ id: "none", label: "SELL: equip another first", disabled: true, reason: "Your ship always needs a gun" });
+        if (lv > 1) A.push({ id: "down", label: "POWER − +" + CAT.upgradeCost(priceOf(def), lv - 1).toLocaleString() + "cr" });
+        A.push({ id: "none", label: "SELL: EQUIP OTHER GUN", disabled: true, reason: "Your ship always needs a gun" });
       }
     } else if (tab === "sideL" || tab === "sideR") {
       const slot = tab, cur = activeLoadout()[slot];
@@ -2228,7 +2229,7 @@
           const cost = CAT.upgradeCost(priceOf(def), lv);
           A.push({ id: "upSide", label: "LEVEL + " + cost.toLocaleString() + "cr", disabled: !afford(cost), reason: "Need " + (cost - save.credits).toLocaleString() + "cr more" });
         }
-        if (def.upgradable > 0 && lv > 1) A.push({ id: "downSide", label: "LEVEL − (refund " + CAT.upgradeCost(priceOf(def), lv - 1).toLocaleString() + ")" });
+        if (def.upgradable > 0 && lv > 1) A.push({ id: "downSide", label: "LEVEL − +" + CAT.upgradeCost(priceOf(def), lv - 1).toLocaleString() + "cr" });
         if (def.upgradable === 0) A.push({ id: "none", label: "NOT UPGRADEABLE", disabled: true, reason: "Fixed-power device" });
         A.push({ id: "sellSide", label: "SELL +" + CAT.sellWeaponValue(def, lv).toLocaleString() + "cr" });
       }
@@ -2488,372 +2489,65 @@
   }
 
   // ---------- drawing: background ----------
-  function lerp(a, b, t) { return a + (b - a) * t; }
+  const A = window.TYRANT_ART, PF = window.TYRANT_FONT, UI = A.ui;
+
   function drawBackground() {
+    if (screen === "title") { A.drawVista(ctx, runTime); return; }
     const theme = (levelDef && levelDef.theme) || "planet";
-    const isL2 = theme === "space" || theme === "station" || theme === "core";
-    const cityT = (theme === "city") ? clamp(levelTime / 60, 0, 1) : isL2 ? 0 : clamp((levelTime - 70) / 30, 0, 1) * (screen === "play" || screen === "pause" ? 1 : 0);
-    // base gradient per theme biome
-    const g = ctx.createLinearGradient(0, 0, 0, PH);
-    if (theme === "core") {
-      g.addColorStop(0, "#24100e"); g.addColorStop(1, "#3d1a10");
-    } else if (theme === "alien") {
-      g.addColorStop(0, "#1d3320"); g.addColorStop(1, "#2c4a26");
-    } else if (theme === "station") {
-      g.addColorStop(0, "#16202e"); g.addColorStop(1, "#1d2f42");
-    } else if (isL2) {
-      const sp = clamp(levelTime / 140, 0, 1);
-      g.addColorStop(0, sp > 0.6 ? "#0a1020" : "#22344a");
-      g.addColorStop(1, sp > 0.6 ? "#131a2c" : "#2c4a5e");
-    } else {
-      g.addColorStop(0, cityT > 0.5 ? "#1d2733" : "#3a2c1c");
-      g.addColorStop(1, cityT > 0.5 ? "#2c3a2e" : "#57402a");
-    }
-    ctx.fillStyle = g; ctx.fillRect(0, 0, PW, PH);
-    // far layer (0.3x) — broad tonal ground patches, kept subtle
-    drawLayer(95, 0.3, (x, y, h) => {
-      ctx.fillStyle = cityT > 0.5 ? "rgba(20,30,34,0.28)" : "rgba(30,20,10,0.22)";
-      ctx.beginPath(); ctx.ellipse(x, y, 34 + h * 26, 18 + h * 14, h * 2, 0, Math.PI * 2); ctx.fill();
-      if (h > 0.75) { ctx.fillStyle = "rgba(255,230,180,0.07)"; ctx.beginPath(); ctx.ellipse(x - 8, y - 6, 16 + h * 10, 8 + h * 6, 0, 0, Math.PI * 2); ctx.fill(); }
-    });
-    // mid layer (0.6x) — rocks on planet, buildings in city
-    drawLayer(62, 0.62, (x, y, h) => {
-      if (cityT > 0.45) {
-        ctx.fillStyle = "rgba(52,64,78,0.85)";
-        const w = 30 + h * 18, bh = 26 + h * 30;
-        ctx.fillRect(x - w / 2, y - bh / 2, w, bh);
-        ctx.fillStyle = "rgba(255,220,120,0.7)";
-        for (let wy = 0; wy < 3; wy++) for (let wx = 0; wx < 3; wx++) if (hash2(x + wx, y + wy) > 0.55) ctx.fillRect(x - w / 2 + 4 + wx * (w / 3), y - bh / 2 + 4 + wy * (bh / 3), 3, 4);
-      } else {
-        // irregular rock outcrop (seeded polygon, not an ellipse)
-        const rr0 = 13 + h * 13, seed = (h * 997) | 0;
-        ctx.fillStyle = theme === "alien" ? "rgba(46,92,46,0.95)" : theme === "core" ? "rgba(96,44,30,0.95)" : "rgba(92,68,40,0.95)";
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) {
-          const a = k / 8 * Math.PI * 2, rad = rr0 * (0.68 + hash2(k * 3 + 1, seed) * 0.5);
-          const px = x + Math.cos(a) * rad, py = y + Math.sin(a) * rad * 0.72;
-          k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-        }
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "rgba(150,116,72,0.9)";
-        ctx.beginPath(); ctx.ellipse(x - rr0 * 0.25, y - rr0 * 0.22, rr0 * 0.4, rr0 * 0.26, 0.4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "rgba(40,28,14,0.55)";
-        for (let d = 0; d < 3; d++) ctx.fillRect(x + (hash2(d, seed) - 0.5) * rr0 * 1.4, y + (hash2(seed, d) - 0.5) * rr0, 3, 2);
-      }
-    });
-    // starfield: L1 start/boss edges fade; L2 grows toward space
-    const starA = isL2 ? clamp(levelTime / 130, 0.15, 0.95) : (screen !== "play" ? 0.5 : (levelTime < 12 ? (1 - levelTime / 12) * 0.8 : bossStarted ? 0.45 : 0));
-    if (starA > 0.02) {
-      ctx.globalAlpha = starA; ctx.fillStyle = "#ffffff";
-      for (let i = 0; i < 40; i++) {
-        const sx = hash2(i, 7) * PW, sy = ((hash2(i, 13) * PH + scrollOff * 0.15) % PH);
-        ctx.fillRect(sx, sy, 2, 2);
-      }
-      ctx.globalAlpha = 1;
-    }
-    // near clouds (1.25x, front, low opacity)
-    drawLayer(150, 1.25, (x, y, h) => {
-      ctx.fillStyle = "rgba(255,255,255,0.10)";
-      ctx.beginPath(); ctx.ellipse(x, y, 46 + h * 34, 12 + h * 8, 0, 0, Math.PI * 2); ctx.fill();
-    });
-  }
-  function drawLayer(cell, factor, drawCell) {
-    const total = scrollOff * factor;
-    const cellOff = Math.floor(total / cell);
-    const off = total - cellOff * cell; // 0..cell, grows downward
-    const rows = Math.ceil(PH / cell) + 2, cols = Math.ceil(PW / cell) + 1;
-    for (let r = -1; r < rows; r++) for (let c = -1; c < cols; c++) {
-      const wx = c * cell + cell / 2, wy = r * cell + cell / 2 - off;
-      const h = hash2(c * 3 + 1, (r + cellOff) * 7);
-      if (h < 0.35) continue;
-      drawCell(wx + (h - 0.5) * 20, wy, h);
-    }
+    A.drawBackground(ctx, { theme, scroll: scrollOff, t: runTime });
   }
 
   // ---------- drawing: sprites ----------
-  function drawPlayerShip(x, y, t, scale, hullId) {
-    const hd = hullId ? (CAT.byId(CAT.HULLS, hullId) || CAT.HULLS[0]) : CAT.HULLS[0];
-    const sc = (scale || 1) * (hullId ? hd.scale : 1);
-    ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc);
-    // engine flame
-    const fl = 8 + Math.sin(runTime * 30) * 3;
-    ctx.fillStyle = "#ff9a3d"; ctx.beginPath(); ctx.moveTo(-6, 16); ctx.lineTo(0, 16 + fl + 6); ctx.lineTo(6, 16); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#fff3b0"; ctx.beginPath(); ctx.moveTo(-3, 16); ctx.lineTo(0, 16 + fl); ctx.lineTo(3, 16); ctx.closePath(); ctx.fill();
-    // wings (hull-tinted)
-    ctx.fillStyle = "#3d5a80";
-    ctx.beginPath(); ctx.moveTo(-6, 2); ctx.lineTo(-22, 14); ctx.lineTo(-20, 4); ctx.lineTo(-10, -4); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(6, 2); ctx.lineTo(22, 14); ctx.lineTo(20, 4); ctx.lineTo(10, -4); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 0.5; ctx.fillStyle = hd.colour;
-    ctx.beginPath(); ctx.moveTo(-6, 2); ctx.lineTo(-22, 14); ctx.lineTo(-20, 4); ctx.lineTo(-10, -4); ctx.closePath(); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(6, 2); ctx.lineTo(22, 14); ctx.lineTo(20, 4); ctx.lineTo(10, -4); ctx.closePath(); ctx.fill();
-    ctx.globalAlpha = 1;
-    // fuselage (hull colour)
-    ctx.fillStyle = hd.colour;
-    ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(8, 4); ctx.lineTo(12, 16); ctx.lineTo(4, 18); ctx.lineTo(-4, 18); ctx.lineTo(-12, 16); ctx.lineTo(-8, 4); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#e8fbff"; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(4, 0); ctx.lineTo(0, 8); ctx.lineTo(-4, 0); ctx.closePath(); ctx.fill();
-    // cockpit
-    ctx.fillStyle = "#16324a"; ctx.beginPath(); ctx.ellipse(0, -6, 4, 8, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#ff9a3d"; ctx.fillRect(-14, 8, 5, 3); ctx.fillRect(9, 8, 5, 3);
-    ctx.restore();
+  function drawPlayerShip(x, y, t, scale, hullId, opts) {
+    opts = opts || {};
+    if (hullId) {
+      const hd = CAT.byId(CAT.HULLS, hullId) || CAT.HULLS[0];
+      A.drawShip(ctx, hullId, x, y, (scale || 1) * hd.scale, runTime, opts);
+    } else {
+      A.drawShip(ctx, hullDef().id, x, y, scale || 1, runTime, opts);
+    }
   }
   function drawSidekick(x, y, colour) {
-    ctx.save(); ctx.translate(x, y + Math.sin(runTime * 4) * 2);
-    ctx.fillStyle = "#2e6b34"; ctx.fillRect(-7, -4, 14, 9);
-    ctx.fillStyle = colour || "#b6ff9e"; ctx.fillRect(-3, -7, 6, 4);
-    ctx.fillStyle = "#7df9ff"; ctx.fillRect(-2, -1, 4, 4);
-    ctx.restore();
+    A.drawSidekick(ctx, "shieldDrone", colour, x, y, runTime, "L");
   }
   function drawSidekicks() {
     for (const slot of ["sideL", "sideR"]) {
       const def = sideDef(slot);
       if (!def) continue;
       const p = sidekickPos(slot);
-      if (def.id === "scoutShip") {
-        drawPlayerShip(p.x, p.y, runTime, 0.42, "interceptor");
-      } else if (def.id === "dual") {
-        drawSidekick(p.x - 9, p.y, def.colour); drawSidekick(p.x + 9, p.y, def.colour);
-      } else if (def.id === "phoenix") {
-        ctx.save(); ctx.translate(p.x, p.y + Math.sin(runTime * 4) * 2);
-        ctx.fillStyle = "#7e5109"; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#ff8c42"; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#fff3b0"; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#ff8c42"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(0, 0, 12, runTime * 3, runTime * 3 + 2.2); ctx.stroke();
-        ctx.restore();
-      } else {
-        drawSidekick(p.x, p.y, def.colour);
-      }
+      A.drawSidekick(ctx, def.id, def.colour, p.x, p.y, runTime, slot === "sideL" ? "L" : "R");
       if (def.type === "MANUAL") {
         const ammo = slot === "sideL" ? player.ammoL : player.ammoR;
-        ctx.fillStyle = ammo > 0 ? "#f4d03f" : "#777"; ctx.font = "bold 10px monospace"; ctx.textAlign = "center";
-        ctx.fillText("×" + ammo, p.x, p.y + 18);
-        ctx.textAlign = "left";
+        const bob = Math.sin(runTime * 4 + (slot === "sideR" ? 1.6 : 0)) * 2;
+        PF.draw(ctx, "×" + ammo, Math.round(p.x), Math.round(p.y + bob + 16), {
+          scale: 1, align: "center", color: ammo > 0 ? "#f4d03f" : "#777777",
+          shadow: "#02050c", shadowOff: 1,
+        });
       }
     }
-  }
-  function drawDrone(e, body, dark) {
-    ctx.save(); ctx.translate(e.x, e.y);
-    const s = e.radius / 14;
-    ctx.scale(s, s);
-    ctx.fillStyle = dark;
-    ctx.beginPath(); ctx.moveTo(-13, -8); ctx.lineTo(13, -8); ctx.lineTo(8, 10); ctx.lineTo(0, 14); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = body;
-    ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(9, -6); ctx.lineTo(5, 8); ctx.lineTo(0, 11); ctx.lineTo(-5, 8); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = "#ff3b30"; ctx.fillRect(-2, 2, 4, 4);
-    ctx.restore();
   }
   function drawEnemy(e) {
-    const flash = e.flashT > 0;
-    ctx.save();
-    switch (e.type) {
-      case "droneG": drawDrone(e, flash ? "#fff" : "#7ddf64", "#2e6b34"); break;
-      case "droneR": drawDrone(e, flash ? "#fff" : "#ff6b5e", "#8a231a"); break;
-      case "droneGrey": drawDrone(e, flash ? "#fff" : "#b9c2cc", "#5a646e"); break;
-      case "heavy": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#546e7a";
-        ctx.fillRect(-22, -16, 44, 34);
-        ctx.fillStyle = flash ? "#fff" : "#37474f"; ctx.fillRect(-16, -10, 32, 12);
-        ctx.fillStyle = "#ff9a3d"; ctx.fillRect(-3, 10, 6, 8);
-        ctx.fillStyle = "#263238"; ctx.fillRect(-24, 6, 8, 12); ctx.fillRect(16, 6, 8, 12);
-        drawHpBar(e); break;
-      }
-      case "cubeCarrier": {
-        ctx.translate(e.x, e.y);
-        const blink = Math.sin(runTime * 10) > 0;
-        ctx.fillStyle = flash ? "#fff" : "#8a6d1d"; ctx.fillRect(-14, -9, 28, 18);
-        ctx.save(); ctx.rotate(runTime * 3);
-        ctx.fillStyle = blink ? "#f4d03f" : "#7dd7f9"; ctx.fillRect(-7, -7, 14, 14);
-        ctx.restore();
-        break;
-      }
-      case "secretTurret": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#5d6d7e"; ctx.fillRect(-18, -10, 36, 22);
-        ctx.fillStyle = flash ? "#fff" : "#85929e"; ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
-        const a4 = Math.atan2(player.y - e.y, player.x - e.x);
-        ctx.rotate(a4);
-        ctx.fillStyle = "#2c3e50"; ctx.fillRect(6, -3, 16, 6);
-        ctx.fillStyle = Math.sin(runTime * 7) > 0 ? "#f4d03f" : "#7b5e10"; ctx.fillRect(-14, -8, 4, 4); // the odd detail
-        break;
-      }
-      case "secretPortal": {
-        ctx.translate(e.x, e.y);
-        const rr2 = 16 + Math.sin(runTime * 5) * 3;
-        ctx.strokeStyle = "#c86bff"; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(0, 0, rr2, runTime * 2, runTime * 2 + 4.2); ctx.stroke();
-        ctx.strokeStyle = "#7df9ff"; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(0, 0, rr2 * 0.55, -runTime * 3, -runTime * 3 + 4); ctx.stroke();
-        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, 3, 0, 7); ctx.fill();
-        break;
-      }
-      case "coreTarget": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#7b241c";
-        ctx.fillRect(-26, -8, 8, 16); ctx.fillRect(18, -8, 8, 16);
-        const pulse = 0.8 + Math.sin(runTime * 6) * 0.2;
-        ctx.fillStyle = flash ? "#fff" : "#e74c3c";
-        ctx.beginPath(); ctx.arc(0, 0, 18 * pulse, 0, 7); ctx.fill();
-        ctx.fillStyle = "#fff3b0"; ctx.beginPath(); ctx.arc(0, 0, 8, 0, 7); ctx.fill();
-        drawHpBar(e);
-        break;
-      }
-      case "floatTurret": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#7fb3d5"; ctx.fillRect(-18, -10, 36, 22);
-        ctx.fillStyle = "#2471a3"; ctx.fillRect(-22, 8, 44, 5); // hover skirt
-        ctx.fillStyle = flash ? "#fff" : "#aed6f1"; ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
-        const a3 = Math.atan2(player.y - e.y, player.x - e.x);
-        ctx.rotate(a3);
-        ctx.fillStyle = "#1b4f72"; ctx.fillRect(6, -3, 16, 6);
-        ctx.fillStyle = "#ff3b30"; ctx.fillRect(-2, -2, 4, 4);
-        break;
-      }
-      case "turret": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#5d6d7e"; ctx.fillRect(-18, -10, 36, 22);
-        ctx.fillStyle = flash ? "#fff" : "#85929e"; ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI * 2); ctx.fill();
-        const a = Math.atan2(player.y - e.y, player.x - e.x);
-        ctx.rotate(a);
-        ctx.fillStyle = "#2c3e50"; ctx.fillRect(6, -3, 16, 6);
-        ctx.fillStyle = "#ff3b30"; ctx.fillRect(-2, -2, 4, 4);
-        break;
-      }
-      case "railGun": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#6c3483"; ctx.fillRect(-16, -12, 32, 24);
-        ctx.fillStyle = flash ? "#fff" : "#a569bd"; ctx.fillRect(-10, -6, 20, 12);
-        const a = Math.atan2(player.y - e.y, player.x - e.x);
-        ctx.rotate(a); ctx.fillStyle = "#2c3e50"; ctx.fillRect(8, -2, 18, 5);
-        break;
-      }
-      case "asteroid": case "asteroidSmall": {
-        ctx.translate(e.x, e.y); ctx.rotate(e.rot);
-        const r = e.radius;
-        ctx.fillStyle = flash ? "#fff" : "#8d6e63"; ctx.beginPath();
-        for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, rr = r * (0.75 + hash2(k, e.seed | 0) * 0.4); const px = Math.cos(a) * rr, py = Math.sin(a) * rr; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "rgba(0,0,0,0.25)"; ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.2, r * 0.3, 0, Math.PI * 2); ctx.fill();
-        break;
-      }
-      case "mine": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#616a6b"; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#2c3e50"; ctx.lineWidth = 3;
-        for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + e.t; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 8, Math.sin(a) * 8); ctx.lineTo(Math.cos(a) * 15, Math.sin(a) * 15); ctx.stroke(); }
-        const blink = Math.sin(runTime * 8) > 0;
-        ctx.fillStyle = blink ? "#ff3b30" : "#7b241c"; ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
-        break;
-      }
-      case "crystal": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = "#241a3a";
-        ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(12, -6); ctx.lineTo(9, 18); ctx.lineTo(-9, 18); ctx.lineTo(-12, -6); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = "#4a3573"; ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(5, -6); ctx.lineTo(3, 18); ctx.lineTo(-4, 18); ctx.lineTo(-5, -6); ctx.closePath(); ctx.fill();
-        const blink = Math.sin(runTime * 5 + e.seed) > 0.4;
-        ctx.fillStyle = blink ? "#ff3b30" : "#5b1a1a"; ctx.beginPath(); ctx.arc(0, -8, 3.5, 0, Math.PI * 2); ctx.fill();
-        break;
-      }
-      case "podCarrier": case "repairCarrier": {
-        const pulse = 0.7 + Math.sin(runTime * 9) * 0.3;
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = e.type === "podCarrier" ? "rgba(200,120,255," + pulse * 0.5 + ")" : "rgba(120,255,220," + pulse * 0.5 + ")";
-        ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = flash ? "#fff" : (e.type === "podCarrier" ? "#8e44ad" : "#148f77");
-        ctx.fillRect(-14, -9, 28, 18);
-        ctx.fillStyle = "#fff";
-        if (e.type === "repairCarrier") { ctx.fillRect(-2, -6, 4, 12); ctx.fillRect(-6, -2, 12, 4); }
-        else { ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill(); }
-        break;
-      }
-      case "savaraCarrier": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#2e4053"; ctx.fillRect(-86, -22, 172, 46);
-        ctx.fillStyle = flash ? "#fff" : "#566573"; ctx.fillRect(-70, -14, 140, 14);
-        // engine blocks (destructible parts, gate the hull)
-        for (const [field, ex] of [["engL", -52], ["engR", 52]]) {
-          const alive = e[field] > 0;
-          ctx.fillStyle = alive ? "#cb4335" : "#222"; ctx.fillRect(ex - 18, -4, 36, 26);
-          if (alive) { ctx.fillStyle = "#f5b041"; ctx.fillRect(ex - 6, 4, 12, 8); }
-          else { ctx.strokeStyle = "#555"; ctx.strokeRect(ex - 18, -4, 36, 26); }
-        }
-        // spawn bay (centre-bottom)
-        ctx.fillStyle = e.bayL > 0 ? "#7d3c98" : "#222"; ctx.fillRect(-20, 20, 40, 20);
-        if (e.bayL > 0) { ctx.fillStyle = "#d2b4de"; ctx.fillRect(-6, 27, 12, 6); }
-        ctx.fillStyle = "#ff9a3d"; ctx.fillRect(-80, -28, 12, 8); ctx.fillRect(68, -28, 12, 8);
-        drawHpBar(e); break;
-      }
-      case "spawnCarrier": {
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = flash ? "#fff" : "#4d5656"; ctx.fillRect(-44, -26, 88, 52);
-        ctx.fillStyle = flash ? "#fff" : "#616a6b"; ctx.fillRect(-36, -18, 72, 16);
-        // spawn bays
-        for (const [side, alive] of [["bayL", e.bayL > 0], ["bayR", e.bayR > 0]]) {
-          const bx = side === "bayL" ? -22 : 22;
-          ctx.fillStyle = alive ? "#cb4335" : "#2e2e2e"; ctx.fillRect(bx - 11, 6, 22, 16);
-          if (alive) { ctx.fillStyle = "#f5b041"; ctx.fillRect(bx - 4, 12, 8, 4); }
-        }
-        ctx.fillStyle = "#ff9a3d"; ctx.fillRect(-30, -32, 10, 8); ctx.fillRect(20, -32, 10, 8);
-        drawHpBar(e); break;
-      }
-      default: break;
-    }
-    ctx.restore();
+    A.ensureEnemySprites();
+    A.drawEnemy(ctx, e, runTime, { flash: e.flashT > 0, aim: Math.atan2(player.y - e.y, player.x - e.x) });
     if (debugHitbox) {
-      ctx.strokeStyle = "rgba(255,60,60,0.6)"; ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,60,60,0.6)"; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     }
-  }
-  function drawHpBar(e) {
-    if (e.maxHp === Infinity || e.hp >= e.maxHp) return;
-    const w = e.radius * 2, pct = clamp(e.hp / e.maxHp, 0, 1);
-    ctx.fillStyle = "rgba(0,0,0,0.6)"; ctx.fillRect(-w / 2, -e.radius - 12, w, 5);
-    ctx.fillStyle = "#ff5d3a"; ctx.fillRect(-w / 2, -e.radius - 12, w * pct, 5);
   }
   function drawBoss() {
     if (!boss || bossDefeated) return;
-    const b = boss;
-    // hull
-    ctx.save(); ctx.translate(b.x, b.y);
-    ctx.fillStyle = "#37474f"; ctx.fillRect(-120, -34, 240, 58);
-    ctx.fillStyle = "#546e7a"; ctx.fillRect(-108, -26, 216, 20);
-    ctx.fillStyle = "#263238"; ctx.fillRect(-130, -8, 260, 14);
-    ctx.fillStyle = "#ff9a3d"; ctx.fillRect(-118, 16, 14, 8); ctx.fillRect(104, 16, 14, 8);
-    // core (centre)
-    const coreExposed = allTurretsDead();
-    const cp = bossPartPos("C");
-    ctx.save(); ctx.translate(cp.x - b.x, cp.y - b.y);
-    if (coreExposed) {
-      const pulse = 0.7 + Math.sin(runTime * 6) * 0.3;
-      ctx.fillStyle = "rgba(255,80,80," + pulse * 0.55 + ")"; ctx.beginPath(); ctx.arc(0, 0, b.core.r + 10, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = b.core.flashT > 0 ? "#fff" : "#e74c3c"; ctx.beginPath(); ctx.arc(0, 0, b.core.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff3b0"; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
-    } else {
-      ctx.fillStyle = "#9adfff"; ctx.beginPath(); ctx.arc(0, 0, b.core.r, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#2e86c1"; ctx.beginPath(); ctx.arc(0, 0, b.core.r - 8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#d6eaf8"; ctx.font = "bold 10px monospace"; ctx.textAlign = "center"; ctx.fillText("LOCK", 0, 3);
-    }
-    ctx.restore();
-    // turrets
-    const turList = b.turretM ? [[b.turretL, "L"], [b.turretR, "R"], [b.turretM, "M"]] : [[b.turretL, "L"], [b.turretR, "R"]];
-    for (const [part, which] of turList) {
-      const pos = bossPartPos(which);
-      ctx.save(); ctx.translate(pos.x - b.x, pos.y - b.y);
-      if (part.alive) {
-        ctx.fillStyle = part.flashT > 0 ? "#ffe9a8" : "#85929e"; ctx.beginPath(); ctx.arc(0, 0, part.r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#2c3e50";
-        ctx.fillRect(-4, 10, 8, 20); // barrel down
-        ctx.fillStyle = "#ff3b30"; ctx.fillRect(-3, -3, 6, 6);
-        if (part.hp < part.maxHp * 0.5) { ctx.fillStyle = "#ff5d3a"; ctx.beginPath(); ctx.arc(8, -8, 5, 0, Math.PI * 2); ctx.fill(); }
-      } else {
-        ctx.fillStyle = "#2b2b2b"; ctx.beginPath(); ctx.arc(0, 0, part.r * 0.8, 0, Math.PI * 2); ctx.fill();
-        ctx.strokeStyle = "#555"; ctx.stroke();
+    A.drawBoss(ctx, boss, (which) => bossPartPos(which), allTurretsDead(), runTime, (pos) => Math.atan2(player.y - pos.y, player.x - pos.x));
+    if (debugHitbox) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(255,60,60,0.6)"; ctx.lineWidth = 1;
+      for (const which of ["L", "R", "M", "C"]) {
+        if (which === "M" && !boss.turretM) continue;
+        const p = bossPartPos(which), r = which === "C" ? boss.core.r : boss.def.turretRadius;
+        ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
-    }
-    ctx.restore();
-    if (debugHitbox) {
-      ctx.strokeStyle = "rgba(255,60,60,0.6)";
-      for (const which of ["L", "R", "M", "C"]) { if (which === "M" && !b.turretM) continue; const p = bossPartPos(which), r = which === "C" ? b.core.r : b.def.turretRadius; ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.stroke(); }
     }
   }
 
@@ -2893,127 +2587,88 @@
   }
 
   function drawTouchUI() {
-    // pause button (top-right corner, clear of HUD meters)
-    ctx.fillStyle = "rgba(10,16,24,0.6)";
-    ctx.beginPath(); ctx.arc(PW - 26, 20, 17, 0, 7); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
-    ctx.fillText("II", PW - 26, 25);
+    // pause button (top-right, tucked just below the score frame)
+    ctx.save();
+    ctx.fillStyle = "rgba(8,14,24,0.78)";
+    ctx.beginPath(); ctx.arc(TOUCH_PAUSE.x, TOUCH_PAUSE.y, TOUCH_PAUSE.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "rgba(201,143,58,0.9)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(TOUCH_PAUSE.x, TOUCH_PAUSE.y, TOUCH_PAUSE.r, 0, Math.PI * 2); ctx.stroke();
+    PF.draw(ctx, "II", TOUCH_PAUSE.x, TOUCH_PAUSE.y - 7, { scale: 2, color: "#ffffff", align: "center", shadow: "#02050c", shadowOff: 1 });
+    ctx.restore();
     // FIRE button (right side)
+    ctx.save();
     ctx.fillStyle = touchFire ? "rgba(231,76,60,0.85)" : "rgba(231,76,60,0.45)";
-    ctx.beginPath(); ctx.arc(TOUCH_FIRE.x, TOUCH_FIRE.y, TOUCH_FIRE.r, 0, 7); ctx.fill();
-    ctx.fillStyle = "#fff"; ctx.font = "bold 13px monospace";
-    ctx.fillText("FIRE", TOUCH_FIRE.x, TOUCH_FIRE.y + 5);
+    ctx.beginPath(); ctx.arc(TOUCH_FIRE.x, TOUCH_FIRE.y, TOUCH_FIRE.r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = touchFire ? "#ffd6cc" : "rgba(255,170,150,0.6)"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(TOUCH_FIRE.x, TOUCH_FIRE.y, TOUCH_FIRE.r - 2, 0, Math.PI * 2); ctx.stroke();
+    PF.draw(ctx, "FIRE", TOUCH_FIRE.x, TOUCH_FIRE.y - 7, { scale: 2, color: "#ffffff", align: "center", shadow: "#200605", shadowOff: 1 });
+    ctx.restore();
     // sidekick buttons only when a MANUAL sidekick is equipped
     const dl = sideDef("sideL"), dr = sideDef("sideR");
     if (dl && dl.type === "MANUAL") {
       ctx.fillStyle = "rgba(46,204,113,0.5)";
-      ctx.beginPath(); ctx.arc(PW - 66, PH - 248, 24, 0, 7); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.font = "bold 11px monospace"; ctx.fillText("SK-L", PW - 66, PH - 244);
+      ctx.beginPath(); ctx.arc(PW - 66, PH - 248, 24, 0, Math.PI * 2); ctx.fill();
+      PF.draw(ctx, "SK-L", PW - 66, PH - 252, { scale: 1, color: "#ffffff", align: "center", shadow: "#04160c", shadowOff: 1 });
     }
     if (dr && dr.type === "MANUAL") {
       ctx.fillStyle = "rgba(46,204,113,0.5)";
-      ctx.beginPath(); ctx.arc(PW - 140, PH - 248, 24, 0, 7); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.font = "bold 11px monospace"; ctx.fillText("SK-R", PW - 140, PH - 244);
+      ctx.beginPath(); ctx.arc(PW - 140, PH - 248, 24, 0, Math.PI * 2); ctx.fill();
+      PF.draw(ctx, "SK-R", PW - 140, PH - 252, { scale: 1, color: "#ffffff", align: "center", shadow: "#04160c", shadowOff: 1 });
     }
     // virtual stick (left half, relative drag — ship never under thumb)
     if (touchVec.active) {
       ctx.strokeStyle = "rgba(255,255,255,0.5)"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(touchVec.sx, touchVec.sy, 34, 0, 7); ctx.stroke();
+      ctx.beginPath(); ctx.arc(touchVec.sx, touchVec.sy, 34, 0, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = "rgba(255,255,255,0.55)";
-      ctx.beginPath(); ctx.arc(touchVec.cx, touchVec.cy, 16, 0, 7); ctx.fill();
+      ctx.beginPath(); ctx.arc(touchVec.cx, touchVec.cy, 16, 0, Math.PI * 2); ctx.fill();
     }
-    ctx.textAlign = "left";
   }
 
   // ---------- drawing: entities ----------
   function drawEntities() {
     // pickups
-    for (const p of pickups) {
-      ctx.save(); ctx.translate(p.x, p.y);
-      if (p.type === "credit") {
-        ctx.fillStyle = "#f4d03f"; ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#b7950b"; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
-      } else if (p.type === "orb") {
-        const pulse = 1 + Math.sin(runTime * 8 + p.t) * 0.2;
-        ctx.scale(pulse, pulse);
-        ctx.fillStyle = "#c86bff"; ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#f3e5ff"; ctx.beginPath(); ctx.arc(-2, -2, 3, 0, Math.PI * 2); ctx.fill();
-      } else if (p.type === "datacube") {
-        ctx.rotate(runTime * 3 + p.t);
-        const blink = Math.sin(runTime * 10) > 0;
-        ctx.fillStyle = blink ? "#f4d03f" : "#7dd7f9";
-        ctx.fillRect(-9, -9, 18, 18);
-        ctx.fillStyle = "#0b1c2c"; ctx.fillRect(-4, -4, 8, 8);
-        ctx.fillStyle = "#fff"; ctx.fillRect(-1, -1, 2, 2);
-      } else if (p.type === "podF" || p.type === "podR" || p.type === "podS") {
-        const pulse = 1 + Math.sin(runTime * 8 + p.t) * 0.15;
-        ctx.scale(pulse, pulse);
-        ctx.fillStyle = p.type === "podF" ? "#e74c3c" : p.type === "podR" ? "#f39c12" : "#2ecc71";
-        ctx.fillRect(-11, -11, 22, 22);
-        ctx.fillStyle = "#fff"; ctx.font = "bold 13px monospace"; ctx.textAlign = "center";
-        ctx.fillText(p.type === "podF" ? "F" : p.type === "podR" ? "R" : "S", 0, 5);
-        ctx.textAlign = "left";
-      } else { // repair
-        ctx.fillStyle = "#1abc9c"; ctx.fillRect(-11, -11, 22, 22);
-        ctx.fillStyle = "#fff"; ctx.fillRect(-3, -8, 6, 16); ctx.fillRect(-8, -3, 16, 6);
-      }
-      ctx.restore();
-    }
+    for (const p of pickups) A.drawPickup(ctx, p, runTime);
+
+    // enemies + boss
     for (const e of enemies) drawEnemy(e);
     drawBoss();
+
+    // decoy hologram
     if (player.decoy && player.decoy.t > 0) {
+      ctx.save();
       ctx.globalAlpha = 0.45;
       drawPlayerShip(player.decoy.x, player.decoy.y, runTime, 0.9, save.loadout.hullId);
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = "rgba(245,176,65,0.8)"; ctx.beginPath(); ctx.arc(player.decoy.x, player.decoy.y, 30, 0, 7); ctx.stroke();
+      ctx.strokeStyle = "rgba(245,176,65,0.8)"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(player.decoy.x, player.decoy.y, 30, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
     }
+
     drawHeadlight();
-    // bullets (kind-aware)
-    for (const b of pBullets) {
-      ctx.fillStyle = b.colour;
-      if (save.settings.render === "hd") { ctx.globalAlpha = 0.3; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * 2.4, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-      if (b.kind === "orb" || b.kind === "fireball") {
-        ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 4, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
-        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(b.x, b.y, Math.max(2, b.r * 0.4), 0, Math.PI * 2); ctx.fill();
-      } else if (b.kind === "missile") {
-        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.vy, b.vx));
-        ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(-5, -4); ctx.lineTo(-5, 4); ctx.closePath(); ctx.fill();
-        ctx.restore();
-      } else if (b.kind === "wave" || b.kind === "waveSine") {
-        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(b.x, b.y, 2, 0, Math.PI * 2); ctx.fill();
-      } else if (b.kind === "flak") {
-        ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
-        ctx.fillStyle = "#fff"; ctx.fillRect(b.x - 1, b.y - 1, 2, 2);
-      } else if (b.kind === "laser") {
-        ctx.fillRect(b.x - 1.5, b.y - (b.vy < 0 ? 12 : -4), 3, 16);
-        ctx.fillStyle = "#fff"; ctx.fillRect(b.x - 0.5, b.y - 2, 1.5, 4);
-      } else {
-        ctx.fillRect(b.x - 2, b.y - (b.vy < 0 ? 9 : -3), 4, 12);
-        ctx.fillStyle = "#fff"; ctx.fillRect(b.x - 1, b.y - 2, 2, 4);
-      }
-    }
-    for (const b of eBullets) {
-      ctx.fillStyle = b.colour;
-      ctx.beginPath(); ctx.arc(b.x, b.y, 5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(b.x, b.y, 2, 0, Math.PI * 2); ctx.fill();
-    }
+
+    // bullets (pixel-art shapes)
+    for (const b of pBullets) A.drawPlayerBullet(ctx, b, runTime, { hd: save.settings.render === "hd" });
+    for (const b of eBullets) A.drawEnemyBullet(ctx, b, runTime, { highContrast: save.settings.contrast === "high" });
+
     // player 2 (Dragonwing, Arcade 2P)
     if (player2.active && !player2.dead && (screen === "play" || screen === "pause")) {
       const blink2 = player2.invulnT > 0 && Math.sin(runTime * 24) > 0;
       if (!blink2) {
         drawPlayerShip(player2.x, player2.y, runTime, 0.95, player2.hullId || "maelstrom");
-        drawSidekick(player2.x - 36, player2.y + 4, "#f5b041");
+        A.drawSidekick(ctx, "shieldDrone", "#f5b041", player2.x - 36, player2.y + 4, runTime, "L");
         if (player2.chargeLv > 0) {
           ctx.fillStyle = "#ffb347";
-          for (let i = 0; i < player2.chargeLv; i++) ctx.fillRect(player2.x - 20 + i * 9, player2.y + 26, 6, 8);
+          for (let i = 0; i < player2.chargeLv; i++) ctx.fillRect(Math.round(player2.x - 20 + i * 9), Math.round(player2.y + 26), 6, 8);
         }
-        ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(player2.x - 24, player2.y - 34, 48, 5);
-        ctx.fillStyle = "#ff5d3a"; ctx.fillRect(player2.x - 24, player2.y - 34, 48 * clamp(player2.hull / player2.maxHull, 0, 1), 5);
+        UI.bar(ctx, Math.round(player2.x - 24), Math.round(player2.y - 34), 48, 6, clamp(player2.hull / player2.maxHull, 0, 1), { col: "#ff5d3a" });
       }
-      if (debugHitbox) { ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(player2.x, player2.y, P.coreRadius, 0, 7); ctx.stroke(); }
+      if (debugHitbox) {
+        ctx.save(); ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(player2.x, player2.y, P.coreRadius, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
     }
+
     // player
     if (!player.dead && (screen === "play" || screen === "pause")) {
       const blink = player.invulnT > 0 && Math.sin(runTime * 24) > 0;
@@ -3022,37 +2677,48 @@
         drawSidekicks();
         if ((frontDef().id === "charge" || frontDef().id === "railLance") && player.chargeT > 0) {
           const frac = clamp(player.chargeT / 0.65, 0, 1);
-          ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(player.x - 22, player.y - 38, 44, 7);
-          ctx.fillStyle = frac >= 1 ? "#ff5d3a" : "#f1948a"; ctx.fillRect(player.x - 22, player.y - 38, 44 * frac, 7);
-          ctx.strokeStyle = "rgba(241,148,138,0.7)"; ctx.beginPath(); ctx.arc(player.x, player.y - 24, 6 + frac * 6, 0, Math.PI * 2); ctx.stroke();
+          UI.bar(ctx, Math.round(player.x - 22), Math.round(player.y - 38), 44, 7, frac, { col: frac >= 1 ? "#ff5d3a" : "#f1948a" });
+          ctx.save();
+          ctx.strokeStyle = "rgba(241,148,138,0.7)"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(player.x, player.y - 24, 6 + frac * 6, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
         }
         if (player.stormL > 0 || player.stormR > 0) {
+          ctx.save();
           ctx.strokeStyle = "rgba(210,180,222,0.8)"; ctx.lineWidth = 2;
           for (let k = 0; k < 3; k++) {
             const a0 = runTime * 6 + k * 2.1;
             ctx.beginPath(); ctx.arc(player.x, player.y, 34, a0, a0 + 1.1); ctx.stroke();
           }
+          ctx.restore();
         }
-        if (player.buffT > 0) { ctx.strokeStyle = "rgba(200,107,255,0.8)"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(player.x, player.y, 26, 0, Math.PI * 2); ctx.stroke(); }
+        if (player.buffT > 0) {
+          ctx.save();
+          ctx.strokeStyle = "rgba(200,107,255,0.8)"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(player.x, player.y, 26, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
       }
       if (debugHitbox) {
+        ctx.save();
         ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(player.x, player.y, P.coreRadius, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = "rgba(122,249,255,0.5)"; ctx.beginPath(); ctx.arc(player.x, player.y, 24, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = "rgba(122,249,255,0.5)";
+        ctx.beginPath(); ctx.arc(player.x, player.y, 24, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
       }
     }
+
     // particles
-    for (const p of particles) {
-      ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
-      ctx.fillStyle = p.colour;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
-    }
+    for (const p of particles) A.drawParticle(ctx, p, runTime);
     ctx.globalAlpha = 1;
+
     // floating texts
-    ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
     for (const t of texts) {
       ctx.globalAlpha = clamp(t.life / t.maxLife, 0, 1);
-      ctx.fillStyle = t.colour; ctx.fillText(t.str, t.x, t.y);
+      PF.draw(ctx, t.str, Math.round(t.x), Math.round(t.y - 7), {
+        scale: 1, color: t.colour, align: "center", shadow: "#02050c", shadowOff: 1,
+      });
     }
     ctx.globalAlpha = 1;
   }
@@ -3060,136 +2726,187 @@
   // ---------- drawing: HUD ----------
   function drawHUD() {
     const U = (save.settings && save.settings.uiScale) || 1;
-    ctx.font = "bold 13px monospace"; ctx.textAlign = "left";
+
+    // ---- top-left: hull + shield ----
     ctx.save(); ctx.scale(U, U);
-    // top-left hull + shield (pips for small tiers, bar+number for large hulls)
-    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(6, 6, 196, 52);
-    ctx.fillStyle = "#ff8a75"; ctx.fillText("HULL", 12, 24);
+    UI.hudFrame(ctx, 6, 6, 196, 52, { accent: "#c98f3a" });
+    PF.draw(ctx, "HULL", 12, 13, { scale: 1, color: "#ff8a75", shadow: "#200605", shadowOff: 1 });
     if ((player.maxHull || 5) <= 8) {
-      for (let i = 0; i < (player.maxHull || 5); i++) { ctx.fillStyle = i < player.hull ? "#ff5d3a" : "#4a2c26"; ctx.fillRect(64 + i * 20, 12, 16, 12); }
+      for (let i = 0; i < (player.maxHull || 5); i++) {
+        const on = i < player.hull;
+        ctx.fillStyle = "#02050c"; ctx.fillRect(60 + i * 17 - 1, 13, 17, 12);
+        ctx.fillStyle = on ? "#ff5d3a" : "#4a2c26"; ctx.fillRect(60 + i * 17, 14, 15, 10);
+        if (on) { ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.fillRect(60 + i * 17, 14, 15, 2); }
+      }
     } else {
-      ctx.fillStyle = "#4a2c26"; ctx.fillRect(64, 12, 110, 12);
-      ctx.fillStyle = "#ff5d3a"; ctx.fillRect(64, 12, 110 * clamp(player.hull / player.maxHull, 0, 1), 12);
-      ctx.fillStyle = "#fff"; ctx.fillText(player.hull + "/" + player.maxHull, 178, 23);
+      UI.bar(ctx, 60, 13, 102, 12, clamp(player.hull / player.maxHull, 0, 1), { col: "#ff5d3a" });
+      PF.draw(ctx, player.hull + "/" + player.maxHull, 166, 16, { scale: 1, color: "#ffffff", shadow: "#02050c", shadowOff: 1 });
     }
-    ctx.fillStyle = "#7df9ff"; ctx.fillText("SHLD", 12, 46);
+    PF.draw(ctx, "SHLD", 12, 35, { scale: 1, color: "#7df9ff", shadow: "#02141c", shadowOff: 1 });
     if ((player.shieldMaxNow || 3) <= 8) {
-      for (let i = 0; i < (player.shieldMaxNow || 3); i++) { ctx.fillStyle = i < player.shield ? "#29b6f6" : "#1c3a4a"; ctx.fillRect(64 + i * 20, 34, 16, 12); }
+      for (let i = 0; i < (player.shieldMaxNow || 3); i++) {
+        const on = i < player.shield;
+        ctx.fillStyle = "#02050c"; ctx.fillRect(60 + i * 17 - 1, 35, 17, 12);
+        ctx.fillStyle = on ? "#29b6f6" : "#1c3a4a"; ctx.fillRect(60 + i * 17, 36, 15, 10);
+        if (on) { ctx.fillStyle = "rgba(255,255,255,0.35)"; ctx.fillRect(60 + i * 17, 36, 15, 2); }
+      }
     } else {
-      ctx.fillStyle = "#1c3a4a"; ctx.fillRect(64, 34, 110, 12);
-      ctx.fillStyle = "#29b6f6"; ctx.fillRect(64, 34, 110 * clamp(player.shield / player.shieldMaxNow, 0, 1), 12);
-      ctx.fillStyle = "#fff"; ctx.fillText(player.shield + "/" + player.shieldMaxNow, 178, 45);
+      UI.bar(ctx, 60, 35, 102, 12, clamp(player.shield / player.shieldMaxNow, 0, 1), { col: "#29b6f6" });
+      PF.draw(ctx, player.shield + "/" + player.shieldMaxNow, 166, 38, { scale: 1, color: "#ffffff", shadow: "#02050c", shadowOff: 1 });
     }
-    ctx.restore(); ctx.save(); ctx.translate(PW, 0); ctx.scale(U, U); ctx.translate(-PW, 0);
-    // top-right score + pending credits
-    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(PW - 184, 6, 178, 52);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#fff"; ctx.fillText("SCORE " + score.toLocaleString(), PW - 12, 24);
-    ctx.fillStyle = "#f4d03f"; ctx.fillText("CR " + pendingCredits.toLocaleString(), PW - 12, 46);
-    ctx.textAlign = "left";
-    ctx.restore(); ctx.save(); ctx.translate(0, PH); ctx.scale(U, U); ctx.translate(0, -PH);
-    // bottom-left energy
+    ctx.restore();
+
+    // ---- top-right: score + pending credits ----
+    ctx.save(); ctx.translate(PW, 0); ctx.scale(U, U); ctx.translate(-PW, 0);
+    UI.hudFrame(ctx, PW - 184, 6, 178, 52, { accent: "#c98f3a" });
+    PF.draw(ctx, "SCORE " + score.toLocaleString(), PW - 12, 15, {
+      scale: 1, align: "right", color: "#ffffff", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "CR " + pendingCredits.toLocaleString(), PW - 12, 34, {
+      scale: 1, align: "right", color: "#f4d03f", shadow: "#1c0e02", shadowOff: 1,
+    });
+    ctx.restore();
+
+    // ---- bottom-left: generator / energy ----
+    ctx.save(); ctx.translate(0, PH); ctx.scale(U, U); ctx.translate(0, -PH);
     const bw = 190, bx = 12, by = PH - 34;
-    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(bx - 4, by - 20, bw + 96, 30);
-    ctx.fillStyle = "#b6ff9e"; ctx.fillText(genDef().name.split(" ")[0].toUpperCase(), bx, by - 5);
+    UI.hudFrame(ctx, bx - 6, PH - 64, bw + 112, 58, { accent: "#c98f3a" });
+    PF.draw(ctx, genDef().name.split(" ")[0].toUpperCase(), bx, by - 24, {
+      scale: 1, color: "#b6ff9e", shadow: "#04160c", shadowOff: 1,
+    });
     const eMax = player.energyMaxNow || P.energyMax;
-    const frac = player.energy / eMax;
-    ctx.fillStyle = player.energyLocked ? "#5b2a2a" : "#24402a"; ctx.fillRect(bx + 38, by - 16, bw, 14);
-    ctx.fillStyle = player.energyLocked ? (Math.sin(runTime * 16) > 0 ? "#ff3b30" : "#7b241c") : "#58d68d";
-    ctx.fillRect(bx + 38, by - 16, bw * frac, 14);
-    // unlock threshold tick at 25 energy
-    ctx.fillStyle = "#fff"; ctx.fillRect(bx + 38 + bw * (25 / eMax), by - 16, 2, 14);
-    ctx.fillStyle = "#fff"; ctx.fillText(Math.floor(player.energy) + "/" + eMax, bx + 42 + bw, by - 5);
-    if (player.energyLocked) { ctx.fillStyle = "#ff3b30"; ctx.fillText("DRY! NEED 25", bx + 38, by - 22); }
-    ctx.restore(); ctx.save(); ctx.translate(PW, PH); ctx.scale(U, U); ctx.translate(-PW, -PH);
-    // bottom-right lives + weapons + sidekicks
-    ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(PW - 228, PH - 90, 222, 84);
-    ctx.fillStyle = "#fff"; ctx.fillText("LIVES", PW - 216, PH - 68);
-    for (let i = 0; i < Math.max(0, player.lives); i++) drawPlayerShip(PW - 158 + i * 26, PH - 74, runTime, 0.45, save.loadout.hullId);
+    const frac = clamp(player.energy / eMax, 0, 1);
+    UI.bar(ctx, bx + 38, by - 16, bw, 14, frac, {
+      col: player.energyLocked ? "#ff3b30" : "#58d68d", locked: player.energyLocked, t: runTime,
+      threshold: 25 / eMax, seg: 10,
+    });
+    PF.draw(ctx, Math.floor(player.energy) + "/" + eMax, bx + 38 + bw + 4, by - 13, {
+      scale: 1, color: "#ffffff", shadow: "#02050c", shadowOff: 1,
+    });
+    if (player.energyLocked) {
+      PF.draw(ctx, "DRY! NEED 25", bx + bw + 100, by - 24, {
+        scale: 1, align: "right", color: "#ff3b30", shadow: "#200605", shadowOff: 1,
+      });
+    }
+    ctx.restore();
+
+    // ---- bottom-right: lives, weapons, sidekicks ----
+    ctx.save(); ctx.translate(PW, PH); ctx.scale(U, U); ctx.translate(-PW, -PH);
+    UI.hudFrame(ctx, PW - 228, PH - 108, 222, 100, { accent: "#c98f3a" });
+    PF.draw(ctx, "LIVES", PW - 216, PH - 98, { scale: 1, color: "#ffffff", shadow: "#02050c", shadowOff: 1 });
+    for (let i = 0; i < Math.max(0, player.lives); i++) UI.lifeIcon(ctx, PW - 158 + i * 22, PH - 88, hullDef().colour);
     const fTxt = "FRONT " + frontDef().name.split(" ")[0].toUpperCase() + " Lv" + effLv("front") + (isClamped("front") ? "!" : "");
-    ctx.fillStyle = "#7df9ff"; ctx.fillText(fTxt.slice(0, 24), PW - 216, PH - 46);
+    PF.draw(ctx, fTxt.slice(0, 24), PW - 216, PH - 68, { scale: 1, color: "#7df9ff", shadow: "#02141c", shadowOff: 1 });
     const rTxt = "REAR " + rearDef().name.split(" ")[0].toUpperCase() + " Lv" + effLv("rear") + (isClamped("rear") ? "!" : "") + " " + activeLoadout().rear.mode.slice(0, 4).toUpperCase();
-    ctx.fillStyle = "#ffb347"; ctx.fillText(rTxt.slice(0, 24), PW - 216, PH - 28);
+    PF.draw(ctx, rTxt.slice(0, 24), PW - 216, PH - 52, { scale: 1, color: "#ffb347", shadow: "#200a02", shadowOff: 1 });
     const skLine = (slot) => {
       const d = sideDef(slot);
       if (!d) return "—";
       if (d.type === "MANUAL") return d.name.split(" ")[0].toUpperCase() + " ×" + (slot === "sideL" ? player.ammoL : player.ammoR);
       return d.name.split(" ")[0].toUpperCase();
     };
-    ctx.fillStyle = sideDef("sideL") ? "#b6ff9e" : "#777"; ctx.fillText("SK-L " + skLine("sideL"), PW - 216, PH - 10);
-    ctx.fillStyle = sideDef("sideR") ? "#b6ff9e" : "#777"; ctx.fillText("SK-R " + skLine("sideR"), PW - 100, PH - 10);
-    ctx.restore(); ctx.save(); ctx.translate(PW / 2, 0); ctx.scale(U, U); ctx.translate(-PW / 2, 0);
-    // boss HP bar
+    PF.draw(ctx, "SK-L " + skLine("sideL"), PW - 216, PH - 36, {
+      scale: 1, color: sideDef("sideL") ? "#b6ff9e" : "#777777", shadow: "#04160c", shadowOff: 1,
+    });
+    PF.draw(ctx, "SK-R " + skLine("sideR"), PW - 100, PH - 36, {
+      scale: 1, color: sideDef("sideR") ? "#b6ff9e" : "#777777", shadow: "#04160c", shadowOff: 1,
+    });
+    ctx.restore();
+
+    // ---- top-centre: boss HP, timed countdown, cores timer ----
+    ctx.save(); ctx.translate(PW / 2, 0); ctx.scale(U, U); ctx.translate(-PW / 2, 0);
     if (boss && boss.entered && !bossDefeated) {
-      const bw2 = 320, bx2 = (PW - bw2) / 2;
-      ctx.fillStyle = "rgba(0,0,0,0.55)"; ctx.fillRect(bx2 - 6, 8, bw2 + 12, 34);
-      ctx.fillStyle = "#ff8a75"; ctx.font = "bold 11px monospace"; ctx.textAlign = "center";
-      ctx.fillText((boss.def.name || "BOSS").toUpperCase(), PW / 2, 21);
+      // Fits in the 154px gap between the top-left and top-right HUD frames.
+      const bw2 = 130, bx2 = 210;
+      UI.hudFrame(ctx, bx2 - 6, 8, bw2 + 12, 36, { accent: "#ff8a75" });
+      let bnm = (boss.def.name || "BOSS").replace(/\s*\(.*\)\s*$/, "").toUpperCase();
+      if (bnm.length > 21) bnm = bnm.slice(0, 20) + ".";
+      PF.draw(ctx, bnm, PW / 2, 12, {
+        scale: 1, align: "center", color: "#ff8a75", shadow: "#200605", shadowOff: 1,
+      });
       const segs = bossTurrets().map((t) => [t.hp, t.maxHp, "#ffb347"]);
       segs.push([boss.core.hp, boss.core.maxHp, "#ff3b30"]);
       const each = bw2 / segs.length;
       segs.forEach(([hp, mx, col], i) => {
-        ctx.fillStyle = "#3a3a3a"; ctx.fillRect(bx2 + i * each + 2, 26, each - 4, 8);
-        ctx.fillStyle = col; ctx.fillRect(bx2 + i * each + 2, 26, (each - 4) * clamp(hp / mx, 0, 1), 8);
+        const sx0 = Math.round(bx2 + i * each), sx1 = Math.round(bx2 + (i + 1) * each);
+        const sx = sx0 + 1, sw = Math.max(2, sx1 - sx0 - 2);
+        ctx.fillStyle = "#02050c"; ctx.fillRect(sx0, 25, sx1 - sx0, 10);
+        ctx.fillStyle = "#3a3a3a"; ctx.fillRect(sx, 26, sw, 8);
+        ctx.fillStyle = col; ctx.fillRect(sx, 26, Math.round(sw * clamp(hp / mx, 0, 1)), 8);
+        ctx.fillStyle = "rgba(255,255,255,0.25)"; ctx.fillRect(sx, 26, Math.round(sw * clamp(hp / mx, 0, 1)), 2);
       });
-      ctx.textAlign = "left"; ctx.font = "bold 13px monospace";
     }
-    ctx.restore();
-    // timed battle countdown (top-centre, under boss bar zone)
     if (RUN && RUN.mode === "timed") {
       const t = Math.max(0, RUN.timedT), mm = Math.floor(t / 60), ss = Math.floor(t % 60);
-      ctx.fillStyle = t < 30 ? "#ff5d3a" : "#ffe9a8";
-      ctx.font = "bold 20px monospace"; ctx.textAlign = "center";
-      ctx.fillText(mm + ":" + String(ss).padStart(2, "0"), PW / 2, boss && boss.entered ? 58 : 30);
-      ctx.textAlign = "left"; ctx.font = "bold 13px monospace";
+      PF.draw(ctx, mm + ":" + String(ss).padStart(2, "0"), PW / 2, boss && boss.entered ? 48 : 12, {
+        scale: 3, align: "center", color: t < 30 ? "#ff5d3a" : "#ffe9a8",
+        outline: "#02050c", outlineW: 2, shadow: "#02050c", shadowOff: 2,
+      });
     }
     if (RUN && RUN.mode === "campaign" && levelDef.bossKind === "cores" && bossStarted && !bossDefeated) {
       const t = Math.max(0, Math.ceil(RUN.coreTimer || 0));
-      ctx.fillStyle = t < 15 ? "#ff5d3a" : "#ffe9a8"; ctx.font = "bold 16px monospace"; ctx.textAlign = "center";
-      ctx.fillText("CORES " + (RUN.coreKills || 0) + "/3 · " + t + "s", PW / 2, 30);
-      ctx.textAlign = "left"; ctx.font = "bold 13px monospace";
+      PF.draw(ctx, "CORES " + (RUN.coreKills || 0) + "/3 · " + t + "s", PW / 2, 64, {
+        scale: 2, align: "center", color: t < 15 ? "#ff5d3a" : "#ffe9a8",
+        outline: "#02050c", outlineW: 2, shadow: "#02050c", shadowOff: 1,
+      });
     }
-    // banner
+    ctx.restore();
+
+    // ---- banner ----
     if (bannerT > 0 && banner) {
+      ctx.save();
       ctx.globalAlpha = clamp(bannerT, 0, 1);
-      ctx.fillStyle = "rgba(0,0,0,0.5)"; ctx.fillRect(0, PH / 2 - 70, PW, 44);
-      ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 22px monospace"; ctx.textAlign = "center";
-      ctx.fillText(banner, PW / 2, PH / 2 - 40);
-      ctx.globalAlpha = 1; ctx.textAlign = "left"; ctx.font = "bold 13px monospace";
+      const band = ctx.createLinearGradient(0, 0, PW, 0);
+      band.addColorStop(0, "rgba(2,6,14,0)");
+      band.addColorStop(0.14, "rgba(2,6,14,0.82)");
+      band.addColorStop(0.86, "rgba(2,6,14,0.82)");
+      band.addColorStop(1, "rgba(2,6,14,0)");
+      ctx.fillStyle = band; ctx.fillRect(0, PH / 2 - 70, PW, 44);
+      UI.rule(ctx, 70, PH / 2 - 53, PW - 140, "#c98f3a");
+      PF.draw(ctx, banner, PW / 2, PH / 2 - 60, {
+        scale: 3, align: "center", color: "#ffe9a8",
+        outline: "#040812", outlineW: 2, shadow: "#02050c", shadowOff: 2,
+      });
+      ctx.restore();
     }
+
+    // ---- buff timer ----
     if (player.buffT > 0) {
-      ctx.fillStyle = "#c86bff"; ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
-      ctx.fillText("POWER +10% " + Math.ceil(player.buffT) + "s", PW / 2, PH - 40);
-      ctx.textAlign = "left"; ctx.font = "bold 13px monospace";
+      PF.draw(ctx, "POWER +10% " + Math.ceil(player.buffT) + "s", PW / 2 - 4, PH - 90, {
+        scale: 1, align: "center", color: "#c86bff", outline: "#14061f", outlineW: 2, shadow: "#02050c", shadowOff: 1,
+      });
     }
   }
 
   // ---------- drawing: screens ----------
   function drawTitle() {
-    ctx.fillStyle = "rgba(5,10,18,0.72)"; ctx.fillRect(0, 0, PW, PH);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#7df9ff"; ctx.font = "bold 52px monospace";
-    ctx.fillText("TYRANT", PW / 2, 130);
-    ctx.fillStyle = "#ffb347"; ctx.font = "bold 20px monospace";
-    ctx.fillText("— COLONY RIM —", PW / 2, 162);
-    ctx.fillStyle = "#cfd8dc"; ctx.font = "13px monospace";
-    ctx.fillText("A vertical scrolling shooter — Prompts 1–2 of 4.", PW / 2, 190);
-    if (save.credits > 0 || save.bestScore > 0) {
-      ctx.fillStyle = "#f4d03f";
-      ctx.fillText("CREDITS " + save.credits.toLocaleString() + "   BEST " + save.bestScore.toLocaleString(), PW / 2, 216);
-    }
-    drawPlayerShip(PW / 2, 252, runTime, 1.35, save.loadout.hullId);
-    // menu column (left) + controls column (right)
-    const items = titleItems();
-    ctx.font = "bold 15px monospace"; ctx.textAlign = "left";
-    items.forEach((it, i) => {
-      const sel = i === titleSel;
-      ctx.fillStyle = it.locked ? "#546575" : sel ? "#fff" : "#9fb3bd";
-      ctx.fillText((sel ? "> " : "  ") + it.label, 26, 306 + i * 27);
+    UI.menuVeil(ctx, 0.25);
+    UI.titleLogo(ctx, PW / 2, 40, runTime);
+    PF.draw(ctx, "A vertical scrolling shooter — Prompts 1–4 of 4.", PW / 2, 148, {
+      scale: 1, align: "center", color: "#cfd8dc", shadow: "#02050c", shadowOff: 1,
     });
-    ctx.fillStyle = "#ffe9a8"; ctx.font = "bold 14px monospace";
-    ctx.fillText("CONTROLS", 292, 306);
-    ctx.fillStyle = "#e8fbff"; ctx.font = "12px monospace";
+    if (save.credits > 0 || save.bestScore > 0) {
+      PF.draw(ctx, "CREDITS " + save.credits.toLocaleString() + "   ·   BEST " + save.bestScore.toLocaleString(), PW / 2, 166, {
+        scale: 1, align: "center", color: "#f4d03f", shadow: "#1c0e02", shadowOff: 1,
+      });
+    }
+    const hd = hullDef();
+    drawPlayerShip(PW / 2, 242, runTime, Math.min(1.18, hd.scale * 1.22));
+
+    const items = titleItems();
+    items.forEach((it, i) => {
+      const y = 294 + i * 27, sel = i === titleSel;
+      if (sel) UI.cursor(ctx, 22, y + 7, runTime, "#ffd166");
+      PF.draw(ctx, it.label, 36, y, {
+        scale: 2, color: it.locked ? "#546575" : sel ? "#ffffff" : "#9fb3bd",
+        shadow: "#02050c", shadowOff: 1,
+      });
+    });
+
+    // controls card
+    UI.panel(ctx, 284, 276, 246, 208, { fill: "rgba(6,12,24,0.86)", accent: "#c98f3a", rivets: false });
+    PF.draw(ctx, "CONTROLS", 298, 288, { scale: 2, color: "#ffe9a8", shadow: "#02050c", shadowOff: 1 });
+    UI.rule(ctx, 298, 312, 218, "#c98f3a");
     const lines = [
       "Move ... WASD / Arrows / stick",
       "Fire ... SPACE / J (front+rear)",
@@ -3199,34 +2916,61 @@
       "2P ..... Arrows + Numpad0/1",
       "Menu ... ▲▼ + ENTER",
     ];
-    lines.forEach((s, i) => ctx.fillText(s, 292, 332 + i * 21));
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-    ctx.fillText("v1.0.0", PW - 52, PH - 14);
+    lines.forEach((s, i) => PF.draw(ctx, s, 298, 326 + i * 19, {
+      scale: 1, color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+    }));
+
+    PF.draw(ctx, "v2.0.0", PW - 14, PH - 16, {
+      scale: 1, align: "right", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+
+    const msgY = 294 + items.length * 27 + 4;
     if (titleConfirmNew && save.started) {
-      ctx.fillStyle = "#ff9a3d"; ctx.font = "bold 12px monospace";
-      ctx.fillText("press NEW GAME again to overwrite", 26, 306 + items.length * 27 + 4);
+      PF.draw(ctx, "Press NEW GAME again to overwrite your save.", 36, msgY, {
+        scale: 1, color: "#ff9a3d", shadow: "#200a02", shadowOff: 1,
+      });
     }
     if (titleMsgT > 0 && titleMsg) {
-      ctx.fillStyle = "#ff9a3d"; ctx.font = "bold 12px monospace";
-      ctx.fillText(titleMsg, 26, 306 + items.length * 27 + 22);
+      PF.wrap(titleMsg, 470, 1).slice(0, 2).forEach((ln, i) => PF.draw(ctx, ln, 36, msgY + 16 + i * 12, {
+        scale: 1, color: "#ff9a3d", shadow: "#200a02", shadowOff: 1,
+      }));
     }
     if (PENDING_TOASTS.length) {
-      ctx.fillStyle = "#82e0aa"; ctx.font = "bold 12px monospace";
-      ctx.fillText(PENDING_TOASTS[0], 26, 240);
+      PF.draw(ctx, String(PENDING_TOASTS[0]).slice(0, 46), 22, 184, {
+        scale: 1, color: "#82e0aa", shadow: "#04160c", shadowOff: 1,
+      });
     }
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#cfd8dc"; ctx.font = "12px monospace";
-    ctx.fillText("HULL ← SHIELD (regens) ← GENERATOR (firing drains; dry at 0 until 25). Collisions hurt most.", PW / 2, PH - 38);
-    ctx.fillStyle = "#8fa3ad"; ctx.font = "11px monospace";
-    ctx.fillText("Original art/code/sound for this project. Inspired by Tyrian (1995).", PW / 2, PH - 14);
-    ctx.textAlign = "left";
+
+    PF.draw(ctx, "HULL ← SHIELD (regens) ← GENERATOR (dry at 0 until 25). Collisions hurt most.", PW / 2, PH - 42, {
+      scale: 1, align: "center", color: "#cfd8dc", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "Original art/code/sound for this project. Inspired by Tyrian (1995).", PW / 2, PH - 20, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    UI.crt(ctx, 0.45);
   }
+
   function drawPanel(title) {
-    ctx.fillStyle = "rgba(5,10,18,0.78)"; ctx.fillRect(0, 0, PW, PH);
-    ctx.fillStyle = "#7df9ff"; ctx.font = "bold 30px monospace"; ctx.textAlign = "center";
-    ctx.fillText(title, PW / 2, 150);
-    ctx.textAlign = "left"; ctx.font = "bold 13px monospace";
+    ctx.save();
+    ctx.fillStyle = "rgba(4,8,18,0.88)";
+    ctx.fillRect(0, 0, PW, PH);
+    // subtle top band behind header
+    const band = ctx.createLinearGradient(0, 0, 0, 86);
+    band.addColorStop(0, "rgba(2,5,12,0.96)");
+    band.addColorStop(0.72, "rgba(5,10,20,0.72)");
+    band.addColorStop(1, "rgba(5,10,20,0)");
+    ctx.fillStyle = band; ctx.fillRect(0, 0, PW, 86);
+    ctx.fillStyle = "rgba(43,122,146,0.55)"; ctx.fillRect(0, 66, PW, 1);
+    ctx.fillStyle = "rgba(201,143,58,0.65)"; ctx.fillRect(0, 70, PW, 1);
+    for (let x = 12; x < PW; x += 24) { ctx.fillStyle = "#7b5218"; ctx.fillRect(x, 73, 2, 2); }
+    UI.crt(ctx, 0.35);
+    let sc = 3;
+    if (PF.width(title, sc) > PW - 30) sc = 2;
+    const hy = sc === 3 ? 30 : 38;
+    UI.header(ctx, title, PW / 2, hy, { scale: sc, scheme: "gold" });
+    ctx.restore();
   }
+
   function wrapLines(text, maxChars) {
     const words = text.split(" "); const lines = []; let cur = "";
     for (const w of words) {
@@ -3237,172 +2981,233 @@
     return lines;
   }
   function shopZonesReset() { shopZones.length = 0; }
+
   function drawShop() {
     if (!shop) return;
     shopZonesReset();
     const S = CAT.SHOPS[shop.id];
+    const tab = shopTab().id;
+
     ctx.fillStyle = "rgba(5,10,18,0.94)"; ctx.fillRect(0, 0, PW, PH);
-    // --- top: ship preview + stats + credits ---
-    drawPlayerShip(48, 36 + Math.sin(runTime * 2.2) * 4, runTime, hullDef().scale * 1.35);
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#7df9ff"; ctx.font = "bold 16px monospace";
-    ctx.fillText(S.name.toUpperCase(), 96, 26);
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-    ctx.fillText(S.flavour.slice(0, 44), 96, 44);
+
+    // --- top strip: ship preview + title + stats + credits ---
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, 0, 92, 72); ctx.clip();
+    const prevSc = Math.min(0.95, hullDef().scale * 1.05);
+    drawPlayerShip(46, 36 + Math.sin(runTime * 2.2) * 3, runTime, prevSc);
+    ctx.restore();
+    PF.draw(ctx, S.name.toUpperCase(), 96, 14, {
+      scale: 2, color: "#7df9ff", outline: "#02141c", outlineW: 2, shadow: "#02050c", shadowOff: 1,
+    });
+    const credTxt = Math.round(shop.dispCredits).toLocaleString() + " cr";
+    const credW = PF.width(credTxt, 3);
+    const flMax = Math.max(72, PW - 28 - credW - 96 - 8);
+    const flAll = PF.wrap(S.flavour, flMax, 1);
+    const fline = flAll.length > 1
+      ? PF.wrap(S.flavour, Math.max(60, flMax - 7), 1)[0].replace(/\s+$/, "") + "…"
+      : flAll[0];
+    PF.draw(ctx, fline, 96, 34, {
+      scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
     const st = curStats();
-    ctx.fillStyle = "#cfd8dc";
-    ctx.fillText(hullDef().name + "  HULL " + st.hullMax + "  SPD " + st.speed + "  SHD " + st.shieldMax + "  " + genDef().name.split(" ")[0] + " " + st.energyMax, 96, 62);
-    ctx.textAlign = "right";
-    ctx.fillStyle = "#f4d03f"; ctx.font = "bold 24px monospace";
-    ctx.fillText(Math.round(shop.dispCredits).toLocaleString() + " cr", PW - 14, 36);
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-    ctx.fillText("CREDITS", PW - 14, 54);
-    ctx.textAlign = "left";
+    PF.draw(ctx, hullDef().name + "  HULL " + st.hullMax + "  SPD " + st.speed + "  SHD " + st.shieldMax + "  " + genDef().name.split(" ")[0] + " " + st.energyMax, 96, 52, {
+      scale: 1, color: "#cfd8dc", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, credTxt, PW - 14, 14, {
+      scale: 3, align: "right", color: "#f4d03f", outline: "#1c0e02", outlineW: 2, shadow: "#02050c", shadowOff: 2,
+    });
+    PF.draw(ctx, "CREDITS", PW - 14, 42, {
+      scale: 1, align: "right", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+
     // --- tabs ---
     const tabW = (PW - 20) / SHOP_TABS.length;
     SHOP_TABS.forEach((t, i) => {
-      const x = 10 + i * tabW, y = 76, sel = i === shop.tab;
-      ctx.fillStyle = sel ? "#164e63" : "#101822";
-      ctx.fillRect(x, y, tabW - 4, 26);
-      ctx.strokeStyle = sel ? "#7df9ff" : "#233140"; ctx.strokeRect(x, y, tabW - 4, 26);
-      ctx.fillStyle = sel ? "#fff" : "#8fa3bd"; ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
-      ctx.fillText(t.label, x + (tabW - 4) / 2, y + 18);
-      shopZones.push({ x, y, w: tabW - 4, h: 26, run: () => { shop.tab = i; shop.sel = 0; shop.focus = "list"; } });
+      const x = Math.round(10 + i * tabW), y = 76, sel = i === shop.tab;
+      UI.button(ctx, x, y, Math.round(tabW - 4), 26, t.label, { sel, scale: 1, pulse: false });
+      shopZones.push({ x, y, w: Math.round(tabW - 4), h: 26, run: () => { shop.tab = i; shop.sel = 0; shop.focus = "list"; } });
     });
-    ctx.textAlign = "left";
+
     // --- item list ---
     const items = shopItems(), def = shopDef();
     const listX = 10, listY = 112, rowH = 34, visible = 8;
+    UI.panel(ctx, 6, 104, 250, 304, { fill: "rgba(8,14,26,0.90)", accent: "#2b7a92", inner: "#12405e", rivets: false, shadow: false, bracket: 0 });
     let start = 0;
     if (shop.sel >= start + visible) start = shop.sel - visible + 1;
     if (shop.sel < start) start = shop.sel;
-    ctx.fillStyle = "rgba(10,16,24,0.85)"; ctx.fillRect(listX, listY, 238, visible * rowH + 8);
     for (let vi = 0; vi < visible; vi++) {
       const idx = start + vi; if (idx >= items.length) break;
-      const it = items[idx], y = listY + 4 + vi * rowH, sel = idx === shop.sel;
-      if (sel) { ctx.fillStyle = "#164e63"; ctx.fillRect(listX + 3, y, 232, rowH - 3); }
-      // icon
-      ctx.save(); ctx.translate(listX + 18, y + rowH / 2 - 2);
-      ctx.fillStyle = it.colour || "#9adfff";
-      const tab = shopTab().id;
-      if (tab === "hulls") { ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 8); ctx.lineTo(-7, 8); ctx.closePath(); ctx.fill(); }
-      else if (tab === "shields") { ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI * 2); ctx.strokeStyle = it.colour; ctx.lineWidth = 3; ctx.stroke(); }
-      else if (tab === "gens") { ctx.fillRect(-2, -11, 4, 12); ctx.fillRect(-6, -3, 12, 4); ctx.fillRect(-2, 1, 4, 10); }
-      else if (tab === "sideL" || tab === "sideR") { ctx.fillRect(-8, -6, 16, 12); ctx.fillStyle = "#fff"; ctx.fillRect(-3, -3, 6, 6); }
-      else { ctx.fillRect(-2, -11, 4, 16); ctx.fillRect(-6, -8, 3, 8); ctx.fillRect(3, -8, 3, 8); }
-      ctx.restore();
-      ctx.fillStyle = sel ? "#fff" : "#b6c4ce"; ctx.font = "bold 12px monospace";
+      const it = items[idx], y = listY + vi * rowH, sel = idx === shop.sel;
+      UI.row(ctx, listX + 3, y, 236, rowH - 3, { sel });
+      let iconName = "front";
+      if (tab === "hulls") iconName = "ship";
+      else if (tab === "rear") iconName = "rear";
+      else if (tab === "sideL" || tab === "sideR") iconName = "side";
+      else if (tab === "shields") iconName = "shield";
+      else if (tab === "gens") iconName = "gen";
+      UI.icon(ctx, iconName, listX + 18, y + 15, 16, it.colour || "#9adfff");
       let nm = it.name; if (nm.length > 19) nm = nm.slice(0, 18) + "…";
-      ctx.fillText(nm, listX + 34, y + 15);
-      ctx.font = "10px monospace"; ctx.textAlign = "right";
+      PF.draw(ctx, nm, listX + 34, y + 5, {
+        scale: 1, color: sel ? "#ffffff" : "#b6c4ce", shadow: "#02050c", shadowOff: 1,
+      });
       const ownedInfo = shopItemStatus(tab, it);
-      ctx.fillStyle = ownedInfo.colour;
-      ctx.fillText(ownedInfo.text, listX + 232, y + 15);
-      ctx.textAlign = "left";
-      ctx.fillStyle = "#5f7484"; ctx.font = "9px monospace";
+      PF.draw(ctx, ownedInfo.text, listX + 232, y + 5, {
+        scale: 1, align: "right", color: ownedInfo.colour, shadow: "#02050c", shadowOff: 1,
+      });
       const stockNote = CAT.exclusiveTo(shop.id, shopTab().cat, it.id) ? "ONLY HERE" : (CAT.stockedIn(shop.id, shopTab().cat, it.id) ? "in stock" : "not stocked here");
-      ctx.fillText(stockNote, listX + 34, y + 28);
-      shopZones.push({ x: listX + 3, y, w: 232, h: rowH - 3, run: () => { shop.sel = idx; shop.focus = "list"; shop.confirmKey = null; } });
+      PF.draw(ctx, stockNote, listX + 34, y + 19, {
+        scale: 1, color: stockNote === "ONLY HERE" ? "#ffb347" : "#5f7484", shadow: "#02050c", shadowOff: 1,
+      });
+      shopZones.push({ x: listX + 3, y, w: 236, h: rowH - 3, run: () => { shop.sel = idx; shop.focus = "list"; shop.confirmKey = null; } });
     }
-    ctx.fillStyle = "#5f7484"; ctx.font = "10px monospace";
-    ctx.fillText("▲▼ select · ◀▶ tab · ENTER actions · S sim next level", listX + 2, listY + visible * rowH + 22);
+    PF.draw(ctx, "S sim · ◀▶ tab · ENTER act", 131, listY + visible * rowH + 2, {
+      scale: 1, align: "center", color: "#5f7484", shadow: "#02050c", shadowOff: 1,
+    });
+
     // --- detail panel ---
-    const dx = 258, dy = 112, dw = PW - dx - 10;
-    ctx.fillStyle = "rgba(10,16,24,0.85)"; ctx.fillRect(dx, dy, dw, 278);
-    ctx.strokeStyle = "#233140"; ctx.strokeRect(dx, dy, dw, 278);
+    const dx = 258, dy = 104, dw = 272;
+    UI.panel(ctx, dx, dy, dw, 304, { fill: "rgba(8,14,26,0.90)", accent: "#2b7a92", inner: "#12405e", rivets: false, shadow: false, bracket: 0 });
     if (def) {
-      ctx.fillStyle = def.colour || "#fff"; ctx.font = "bold 16px monospace";
-      ctx.fillText(def.name.slice(0, 26), dx + 10, dy + 24);
-      ctx.font = "11px monospace"; ctx.fillStyle = "#9fb3bd";
-      wrapLines(def.desc, 34).slice(0, 3).forEach((ln, i) => ctx.fillText(ln, dx + 10, dy + 44 + i * 15));
-      ctx.font = "12px monospace"; ctx.fillStyle = "#e8fbff";
-      let ly = dy + 96;
-      for (const ln of shopStatLines(shopTab().id, def)) { ctx.fillText(ln, dx + 10, ly); ly += 17; }
+      PF.draw(ctx, def.name.slice(0, 21), dx + 12, dy + 10, {
+        scale: 2, color: def.colour || "#ffffff", outline: "#02050c", outlineW: 2, shadow: "#02050c", shadowOff: 1,
+      });
+      wrapLines(def.desc, 40).slice(0, 3).forEach((ln, i) => PF.draw(ctx, ln, dx + 12, dy + 30 + i * 11, {
+        scale: 1, color: "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      }));
+      let sy = dy + 68, usedLines = 0;
+      const statLines = shopStatLines(tab, def);
+      for (let li = 0; li < statLines.length && usedLines < 10; li++) {
+        const sub = PF.wrap(statLines[li], 246, 1);
+        for (let si = 0; si < sub.length && usedLines < 10; si++) {
+          PF.draw(ctx, sub[si], dx + 12, sy, {
+            scale: 1, color: li === 0 ? "#d8f6ff" : "#e8fbff", shadow: "#02050c", shadowOff: 1,
+          });
+          sy += 10; usedLines++;
+        }
+      }
       const actions = currentActions();
-      let ax = dx + 10; const ay = dy + 216;
-      ctx.font = "bold 11px monospace";
+      const areaX = dx + 12, areaR = dx + dw - 12, areaW = areaR - areaX - 12;
+      let curX = areaX, curY = dy + 176, btEnd = curY;
       actions.forEach((a, ai) => {
-        const w = Math.min(dw - 20, a.label.length * 7 + 18);
-        const yy = ay + ((ai >= 2) ? 34 : 0);
-        const xxPos = ai >= 2 ? dx + 10 + (w * (ai - 2) + 8) : ax;
+        let maxCh = 38;
+        let lbl = a.label.slice(0, maxCh);
+        let w = Math.min(areaW, Math.max(30, PF.width(lbl, 1) + 18));
+        if (curX > areaX && curX + w > areaR) { curX = areaX; curY += 28; }
+        const fit = Math.max(3, Math.floor((Math.min(w, areaR - curX) - 12) / 6));
+        if (lbl.length > fit) lbl = lbl.slice(0, fit - 1) + ".";
+        w = Math.min(areaR - curX, Math.max(30, PF.width(lbl, 1) + 18));
         const selA = shop.focus === "actions" && shop.actionSel === ai;
-        ctx.fillStyle = a.disabled ? "#141c26" : (selA ? "#1d6f8f" : "#164e63");
-        ctx.fillRect(xxPos, yy, w, 26);
-        ctx.strokeStyle = selA ? "#7df9ff" : "#2b4258"; ctx.strokeRect(xxPos, yy, w, 26);
-        ctx.fillStyle = a.disabled ? "#5f7484" : "#fff";
-        ctx.fillText(a.label.slice(0, 34), xxPos + 8, yy + 17);
-        if (!a.disabled) shopZones.push({ x: xxPos, y: yy, w, h: 26, run: () => { shop.focus = "actions"; shop.actionSel = ai; executeAction(a); } });
-        if (ai < 2) ax += w + 8;
+        UI.button(ctx, curX, curY, w, 24, lbl, {
+          sel: selA, disabled: a.disabled, scale: 1, pulse: false,
+        });
+        if (!a.disabled) shopZones.push({ x: curX, y: curY, w, h: 24, run: () => { shop.focus = "actions"; shop.actionSel = ai; executeAction(a); } });
+        btEnd = Math.max(btEnd, curY + 24);
+        curX += w + 6;
       });
       const selAct = actions[shop.actionSel];
       if (shop.focus === "actions" && selAct && selAct.disabled && selAct.reason) {
-        ctx.fillStyle = "#ff9a3d"; ctx.font = "11px monospace";
-        ctx.fillText(selAct.reason, dx + 10, dy + 268);
+        const ry = Math.min(btEnd + 4, dy + 262);
+        PF.wrap(selAct.reason, 246, 1).slice(0, btEnd > dy + 250 ? 1 : 2).forEach((ln, i) => PF.draw(ctx, ln, dx + 12, ry + i * 10, {
+          scale: 1, color: "#ff9a3d", shadow: "#02050c", shadowOff: 1,
+        }));
       }
       if (shop.msg) {
-        ctx.fillStyle = shop.msgOk ? "#82e0aa" : "#ff8a75"; ctx.font = "bold 11px monospace";
-        wrapLines(shop.msg, 36).slice(0, 2).forEach((ln, i) => ctx.fillText(ln, dx + 10, dy + 248 + i * 14));
+        PF.wrap(shop.msg, 246, 1).slice(0, 2).forEach((ln, i) => PF.draw(ctx, ln, dx + 12, dy + 262 + i * 12, {
+          scale: 1, color: shop.msgOk ? "#82e0aa" : "#ff8a75", shadow: "#02050c", shadowOff: 1,
+        }));
       }
     }
-    // --- simulator ---
+
+    // --- simulator panel ---
     const simInfo = simulatorLevel();
-    ctx.fillStyle = "rgba(8,12,18,0.9)"; ctx.fillRect(COL.sx - 4, COL.sy - 30, COL.sw + 8, COL.sh + 44);
-    ctx.strokeStyle = "#233140"; ctx.strokeRect(COL.sx - 4, COL.sy - 30, COL.sw + 8, COL.sh + 44);
-    ctx.fillStyle = "#7df9ff"; ctx.font = "bold 13px monospace";
-    const tabId = shopTab().id;
-    if (tabId === "front" || tabId === "rear") {
-      ctx.fillText("SIMULATOR — " + simInfo.def.name + " Lv" + simInfo.lv + (simInfo.lv > genDef().maxLv ? " (needs better generator)" : "") + (shop.sim.showNext ? " [NEXT]" : " [OWNED]"), COL.sx + 4, COL.sy - 12);
-      ctx.fillStyle = "#5f7484"; ctx.font = "10px monospace"; ctx.textAlign = "right";
-      ctx.fillText("S: toggle Lv / Next", COL.sx + COL.sw, COL.sy - 12); ctx.textAlign = "left";
-      shopZones.push({ x: COL.sx + COL.sw - 130, y: COL.sy - 28, w: 130, h: 22, run: () => { shop.sim.showNext = !shop.sim.showNext; shop.sim.bullets.length = 0; shop.sim.fireT = 0; } });
-      // targets
+    UI.panel(ctx, COL.sx - 4, COL.sy - 32, COL.sw + 8, COL.sh + 48, {
+      fill: "rgba(8,12,18,0.92)", accent: "#2b7a92", inner: "#12405e", rivets: false, shadow: false, bracket: 0,
+    });
+    const ty = COL.sy - 22;
+    if (tab === "front" || tab === "rear") {
+      const togTxt = "S: toggle Lv / Next";
+      const togW = PF.width(togTxt, 1);
+      const ttlRoom = Math.max(12, Math.floor((COL.sw - 24 - togW - 10) / 6));
+      let ttl = "SIMULATOR - " + simInfo.def.name + " Lv" + simInfo.lv + (simInfo.lv > genDef().maxLv ? " (needs better generator)" : "") + (shop.sim.showNext ? " [NEXT]" : " [OWNED]");
+      if (ttl.length > ttlRoom) ttl = ttl.slice(0, ttlRoom - 1) + "…";
+      PF.draw(ctx, ttl, COL.sx + 12, ty, {
+        scale: 1, color: "#7df9ff", shadow: "#02141c", shadowOff: 1,
+      });
+      PF.draw(ctx, togTxt, COL.sx + COL.sw - 12, ty, {
+        scale: 1, align: "right", color: "#5f7484", shadow: "#02050c", shadowOff: 1,
+      });
+      shopZones.push({
+        x: COL.sx + COL.sw - 130, y: COL.sy - 28, w: 130, h: 22,
+        run: () => { shop.sim.showNext = !shop.sim.showNext; shop.sim.bullets.length = 0; shop.sim.fireT = 0; },
+      });
       simTargets().forEach((t, ti) => {
-        ctx.save(); ctx.translate(t.x, t.y);
+        ctx.save(); ctx.translate(Math.round(t.x), Math.round(t.y));
         const flash = shop.sim.flashes[ti] > 0;
-        ctx.fillStyle = flash ? "#fff" : (t.top ? "#7ddf64" : "#ff6b5e");
-        ctx.beginPath(); ctx.moveTo(-11, t.top ? -9 : 9); ctx.lineTo(11, t.top ? -9 : 9); ctx.lineTo(0, t.top ? 12 : -12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "#02050c";
+        ctx.beginPath();
+        ctx.moveTo(-13, t.top ? -11 : 11); ctx.lineTo(13, t.top ? -11 : 11); ctx.lineTo(0, t.top ? 14 : -14);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = flash ? "#ffffff" : (t.top ? "#7ddf64" : "#ff6b5e");
+        ctx.beginPath();
+        ctx.moveTo(-10, t.top ? -9 : 9); ctx.lineTo(10, t.top ? -9 : 9); ctx.lineTo(0, t.top ? 11 : -11);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.4)";
+        ctx.beginPath();
+        ctx.moveTo(-7, t.top ? -7 : 7); ctx.lineTo(0, t.top ? -7 : 7); ctx.lineTo(0, t.top ? 5 : -5);
+        ctx.closePath(); ctx.fill();
         ctx.fillStyle = "#ff3b30"; ctx.fillRect(-2, -2, 4, 4);
         ctx.restore();
       });
       // ship marker at sim origin
+      ctx.save();
+      ctx.fillStyle = "#02050c";
+      ctx.beginPath();
+      ctx.moveTo(COL.sx + COL.sw / 2, COL.sy + COL.sh - 30);
+      ctx.lineTo(COL.sx + COL.sw / 2 - 10, COL.sy + COL.sh - 3);
+      ctx.lineTo(COL.sx + COL.sw / 2 + 10, COL.sy + COL.sh - 3);
+      ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#9adfff";
-      ctx.beginPath(); ctx.moveTo(COL.sx + COL.sw / 2, COL.sy + COL.sh - 26); ctx.lineTo(COL.sx + COL.sw / 2 - 8, COL.sy + COL.sh - 4); ctx.lineTo(COL.sx + COL.sw / 2 + 8, COL.sy + COL.sh - 4); ctx.closePath(); ctx.fill();
-      if (tabId === "front" && (simInfo.def.id === "charge" || simInfo.def.id === "railLance") && shop.sim.chargeT > 0) {
-        ctx.fillStyle = "#f1948a"; ctx.font = "10px monospace";
-        ctx.fillText("CHARGING… " + Math.round(shop.sim.chargeT / 0.8 * 100) + "%", COL.sx + COL.sw / 2 - 44, COL.sy + COL.sh - 34);
+      ctx.beginPath();
+      ctx.moveTo(COL.sx + COL.sw / 2, COL.sy + COL.sh - 26);
+      ctx.lineTo(COL.sx + COL.sw / 2 - 8, COL.sy + COL.sh - 5);
+      ctx.lineTo(COL.sx + COL.sw / 2 + 8, COL.sy + COL.sh - 5);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(COL.sx + COL.sw / 2 - 1, COL.sy + COL.sh - 21, 2, 7);
+      ctx.restore();
+      if (tab === "front" && (simInfo.def.id === "charge" || simInfo.def.id === "railLance") && shop.sim.chargeT > 0) {
+        PF.draw(ctx, "CHARGING… " + Math.round(shop.sim.chargeT / 0.8 * 100) + "%", COL.sx + COL.sw / 2, COL.sy + COL.sh - 48, {
+          scale: 1, align: "center", color: "#f1948a", shadow: "#02050c", shadowOff: 1,
+        });
       }
-      for (const b of shop.sim.bullets) {
-        ctx.fillStyle = b.colour;
-        if (b.kind === "orb") { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); }
-        else if (b.kind === "missile") { ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill(); }
-        else ctx.fillRect(b.x - 2, b.y - 7, 4, 14);
-        ctx.fillStyle = "#fff"; ctx.fillRect(b.x - 1, b.y - 2, 2, 4);
-      }
+      for (const b of shop.sim.bullets) A.drawPlayerBullet(ctx, b, runTime, { hd: save.settings.render === "hd" });
     } else {
-      ctx.fillText("SHIP PREVIEW — " + hullDef().name, COL.sx + 4, COL.sy - 12);
-      ctx.fillStyle = "#9fb3bd"; ctx.font = "11px monospace";
-      ctx.fillText("Simulator runs on Front/Rear tabs. Select a weapon to preview its live pattern.", COL.sx + 4, COL.sy + 26);
-      drawPlayerShip(COL.sx + COL.sw / 2, COL.sy + 84 + Math.sin(runTime * 2.2) * 5, runTime, hullDef().scale * 1.7);
+      PF.draw(ctx, "SHIP PREVIEW - " + hullDef().name, COL.sx + 12, ty, {
+        scale: 1, color: "#7df9ff", shadow: "#02141c", shadowOff: 1,
+      });
+      PF.draw(ctx, "Simulator runs on Front/Rear tabs. Select a weapon to preview its live pattern.", COL.sx + 12, ty + 16, {
+        scale: 1, color: "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      ctx.save();
+      ctx.beginPath(); ctx.rect(COL.sx + 2, COL.sy - 4, COL.sw - 4, COL.sh + 4); ctx.clip();
+      drawPlayerShip(COL.sx + COL.sw / 2, COL.sy + 82 + Math.sin(runTime * 2.2) * 5, runTime, Math.min(1.55, hullDef().scale * 1.5));
+      ctx.restore();
     }
+
     // --- footer ---
-    const fy = PH - 66;
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-    const hint = shop.focus === "footer" ? "◀▶ choose · ENTER confirm · ▲ back to list"
-      : shop.focus === "actions" ? "◀▶ action · ENTER execute · ESC back"
-      : "TAB/◀▶ tab · ▲▼ item · ENTER actions · ▼ past last = footer";
-    ctx.fillText(hint, 12, fy + 16);
+    const fy = PH - 58;
+    const hint = shop.focus === "footer" ? "◀▶ choose · ENTER confirm · ▲ list"
+      : shop.focus === "actions" ? "◀▶ action · ENTER run · ESC back"
+      : "TAB tab · ▲▼ item · ENTER act · ▼ more";
+    PF.draw(ctx, hint, 12, fy + 10, { scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1 });
     const labels = ["TITLE", "NEXT MISSION →"];
     labels.forEach((lb, i) => {
-      const bw = 118, bx = PW - 12 - bw * 2 + i * (bw + 8) - (i === 0 ? 0 : 0);
+      const bw = 118, bx = PW - 12 - bw * 2 + i * (bw + 8);
       const selF = shop.focus === "footer" && shop.footerSel === i;
-      ctx.fillStyle = selF ? "#1d6f8f" : "#164e63"; ctx.fillRect(bx, fy, bw, 30);
-      ctx.strokeStyle = selF ? "#7df9ff" : "#2b4258"; ctx.strokeRect(bx, fy, bw, 30);
-      ctx.fillStyle = "#fff"; ctx.font = "bold 12px monospace"; ctx.textAlign = "center";
-      ctx.fillText(lb, bx + bw / 2, fy + 19);
-      ctx.textAlign = "left";
-      shopZones.push({ x: bx, y: fy, w: bw, h: 30, run: () => { if (i === 0) shopToTitle(); else shopNext(); } });
+      UI.button(ctx, bx, fy, bw, 26, lb, { sel: selF, scale: 1, pulse: false });
+      shopZones.push({ x: bx, y: fy, w: bw, h: 26, run: () => { if (i === 0) shopToTitle(); else shopNext(); } });
     });
   }
+
   function shopItemStatus(tab, it) {
     if (tab === "hulls") {
       if (save.loadout.hullId === it.id) return { text: "EQUIPPED", colour: "#82e0aa" };
@@ -3456,20 +3261,27 @@
     }
     return lines;
   }
+
   function drawEndCard() {
     drawPanel("CAMPAIGN CONTINUES");
-    ctx.font = "16px monospace"; ctx.fillStyle = "#e8fbff"; ctx.textAlign = "center";
-    ctx.fillText("Episode 1 complete — both levels flown.", PW / 2, 230);
-    ctx.fillText("The branching campaign, Datacubes, and Arcade mode", PW / 2, 258);
-    ctx.fillText("arrive in Prompt 3.", PW / 2, 284);
-    ctx.fillStyle = "#f4d03f"; ctx.font = "bold 16px monospace";
-    ctx.fillText("CREDITS " + save.credits.toLocaleString() + "   ·   " + hullDef().name.toUpperCase(), PW / 2, 340);
-    ctx.fillStyle = "#7df9ff"; ctx.font = "bold 18px monospace";
-    ctx.fillText("ENTER — SHOP", PW / 2, 410);
-    ctx.fillText("T — TITLE", PW / 2, 442);
-    ctx.textAlign = "left";
+    const cx = PW / 2;
+    PF.draw(ctx, "Episode 1 complete — both levels flown.", cx, 208, {
+      scale: 2, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "The branching campaign, Datacubes, and", cx, 242, {
+      scale: 2, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "Arcade mode arrive in Prompt 3.", cx, 270, {
+      scale: 2, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "CREDITS " + save.credits.toLocaleString() + "   ·   " + hullDef().name.toUpperCase(), cx, 332, {
+      scale: 2, align: "center", color: "#f4d03f", outline: "#1c0e02", outlineW: 2, shadow: "#02050c", shadowOff: 1,
+    });
+    UI.prompt(ctx, "ENTER — SHOP", cx, 404, runTime, "#7df9ff");
+    PF.draw(ctx, "T — TITLE", cx, 440, {
+      scale: 2, align: "center", color: "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
-
   // ---------- title menu + select screens (Prompts 3-4) ----------
   function titleItems() {
     const items = [];
@@ -3840,139 +3652,269 @@
   }
 
   // ---------- draws: select/map/campaign screens ----------
+  const TIMED_LEVELS = ["e1l5", "e2l4", "e1l4"];
+
   function drawDiffSelect() {
     drawPanel("NEW GAME — DIFFICULTY");
     const opts = ["easy", "medium", "hard"];
     if (save.unlocked.impossible) opts.push("impossible");
+    const total = opts.length * 58;
+    const y0 = Math.round(286 - total / 2);
     opts.forEach((d, i) => {
-      const def = CAMP.DIFFS[d], y = 230 + i * 52, sel = i === diffSel;
-      ctx.fillStyle = sel ? "#164e63" : "#101822"; ctx.fillRect(120, y - 26, 300, 42);
-      ctx.strokeStyle = sel ? "#7df9ff" : "#233140"; ctx.strokeRect(120, y - 26, 300, 42);
-      ctx.fillStyle = sel ? "#fff" : "#9fb3bd"; ctx.font = "bold 18px monospace";
-      ctx.fillText((sel ? "> " : "  ") + def.label.toUpperCase(), 140, y);
-      ctx.font = "11px monospace"; ctx.fillStyle = "#8fa3bd";
-      ctx.fillText("ENEMY HP ×" + def.hp + " · FIRE ×" + def.fireRate + " · CR ×" + def.credit, 140, y + 16 - 26 + 34);
+      const def = CAMP.DIFFS[d], y = y0 + i * 58, sel = i === diffSel;
+      UI.row(ctx, 110, y, 320, 46, { sel });
+      if (sel) UI.cursor(ctx, 124, y + 23, runTime, "#ffd166");
+      PF.draw(ctx, def.label.toUpperCase(), 148, y + 7, {
+        scale: 2, color: sel ? "#ffffff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, "ENEMY HP ×" + def.hp + " · FIRE ×" + def.fireRate + " · CR ×" + def.credit, 148, y + 27, {
+        scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+      });
     });
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "12px monospace"; ctx.textAlign = "center";
-    ctx.fillText("Easy skips the Hard-only Ep3 finale. Hard unlocks it + Impossible on completion.", PW / 2, 520);
-    ctx.fillText("▲▼ select · ENTER launch — Esc back", PW / 2, 546);
-    ctx.textAlign = "left";
+    PF.draw(ctx, "Easy skips the Hard-only Ep3 finale. Hard unlocks it + Impossible on completion.", PW / 2, 512, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "▲▼ select · ENTER launch — Esc back", PW / 2, 538, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawMap() {
-    drawPanel("MISSION MAP — EP" + save.campaign.episode + " " + (CAMP.EPISODES[save.campaign.episode - 1] || {}).title.toUpperCase());
+    const epDef = CAMP.EPISODES[save.campaign.episode - 1] || {};
+    drawPanel("MISSION MAP — EP" + save.campaign.episode + " " + (epDef.title || "").toUpperCase());
     const entries = mapEntries();
     const curId = currentCampaignNodeId(save.campaign.episode);
     const mods = save.campaign.modifiers;
-    ctx.font = "11px monospace"; ctx.fillStyle = "#8fa3bd";
-    ctx.fillText("MODE: " + diffDef().label.toUpperCase() + " · MODIFIERS: " + (mods.length ? mods.map((m) => m.id).join(", ") : "none"), 24, 176);
-    let y = 196;
+    const modeTxt = "MODE: " + diffDef().label.toUpperCase() + " · MODIFIERS: " + (mods.length ? mods.map((m) => m.id).join(", ") : "none");
+    PF.draw(ctx, modeTxt.slice(0, 82), 26, 92, {
+      scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    let y = 116;
     entries.forEach((e, i) => {
       const sel = i === mapSel && screen === "map";
       const done = e.id && save.campaign.completedNodeIds.includes(e.id);
       const isCur = e.type === "level" && e.id === curId;
       const isBranch = e.type === "branch";
-      ctx.strokeStyle = sel ? "#7df9ff" : "#2b4258"; ctx.lineWidth = sel ? 2 : 1;
-      ctx.fillStyle = done ? "#12291c" : isBranch ? "#1d1430" : "#101822";
-      ctx.fillRect(90, y, 360, 40);
-      ctx.strokeRect(90, y, 360, 40);
-      ctx.lineWidth = 1;
-      ctx.fillStyle = done ? "#82e0aa" : isCur ? "#fff" : "#9fb3bd";
-      ctx.font = "bold 14px monospace";
+      const rowH = isBranch ? 56 : 44;
+      const tone = isBranch ? "purple" : done ? "green" : isCur ? "gold" : "blue";
+      UI.row(ctx, 86, y, 368, rowH, { sel, done, tone });
+      if (sel) UI.cursor(ctx, 98, y + 16, runTime, "#ffd166");
       let title = "";
-      if (isBranch) title = "BRANCH POINT — choose a route";
-      else { const d = CAMP.levelById(e.id); title = (done ? "✓ " : isCur ? "▶ " : "· ") + (d ? d.name : e.id); }
-      ctx.fillText(title, 104, y + 17);
-      ctx.font = "10px monospace"; ctx.fillStyle = "#8fa3bd";
-      let sub = "";
+      if (isBranch) title = "BRANCH POINT — CHOOSE ROUTE";
+      else {
+        const d = CAMP.levelById(e.id);
+        title = (done ? "✓ " : isCur ? "▶ " : "· ") + (d ? d.name : e.id);
+      }
+      PF.draw(ctx, title, 112, y + 6, {
+        scale: 2, color: isBranch ? "#d4a8ff" : done ? "#82e0aa" : isCur ? "#ffffff" : "#9fb3bd",
+        shadow: "#02050c", shadowOff: 1,
+      });
       if (isBranch) {
         if (mapFocus === "branch" && sel) {
-          sub = (branchSel === 0 ? "▶ " : "  ") + e.descA + "    " + (branchSel === 1 ? "▶ " : "  ") + e.descB;
-        } else sub = e.descA + "  |  " + e.descB;
+          PF.draw(ctx, (branchSel === 0 ? "▶ " : "  ") + e.descA.slice(0, 52), 112, y + 26, {
+            scale: 1, color: branchSel === 0 ? "#ffe9a8" : "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+          });
+          PF.draw(ctx, (branchSel === 1 ? "▶ " : "  ") + e.descB.slice(0, 52), 112, y + 36, {
+            scale: 1, color: branchSel === 1 ? "#ffe9a8" : "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+          });
+        } else {
+          PF.draw(ctx, "A: " + e.descA.slice(0, 52), 112, y + 26, {
+            scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+          });
+          PF.draw(ctx, "B: " + e.descB.slice(0, 52), 112, y + 36, {
+            scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+          });
+        }
       } else {
         const d = CAMP.levelById(e.id);
-        sub = (d ? d.theme.toUpperCase() : "") + (done ? " · completed — ENTER replays (½ credits)" : isCur ? " · CURRENT" : " · locked");
-        if (e.branchAlt) { const alt = CAMP.levelById(e.branchAlt); sub += " · branch not taken: " + (alt ? alt.name : e.branchAlt) + " (replay/new file)"; }
+        let sub = (d ? d.theme.toUpperCase() : "") + (done ? " · completed — ENTER replays (½ credits)" : isCur ? " · CURRENT" : " · locked");
+        if (e.branchAlt) {
+          const alt = CAMP.levelById(e.branchAlt);
+          sub += " · alt route: " + (alt ? alt.name : e.branchAlt);
+        }
+        PF.draw(ctx, sub.slice(0, 56), 112, y + 26, {
+          scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+        });
       }
-      ctx.fillText(sub.slice(0, 72), 104, y + 33);
-      y += 54;
-      if (i < entries.length - 1) { ctx.strokeStyle = "#2b4258"; ctx.beginPath(); ctx.moveTo(PW / 2, y - 14); ctx.lineTo(PW / 2, y - 2); ctx.stroke(); }
+      y += rowH + 10;
+      if (i < entries.length - 1) {
+        ctx.strokeStyle = "#2b4258"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(PW / 2, y - 10); ctx.lineTo(PW / 2, y); ctx.stroke();
+      }
     });
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "12px monospace"; ctx.textAlign = "center";
-    ctx.fillText(mapFocus === "branch" ? "◀▶ choose route · ENTER confirm (permanent)" : "▲▼ select · ENTER fly (current or replay) · T title", PW / 2, y + 24);
-    ctx.textAlign = "left";
+    const fy = Math.min(PH - 38, y + 12);
+    PF.draw(ctx, mapFocus === "branch" ? "◀▶ choose route · ENTER confirm (permanent)" : "▲▼ select · ENTER fly (current or replay) · T title", PW / 2, fy, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawIntro() {
     drawPanel("MISSION BRIEFING");
     const def = CAMP.levelById(pendingIntroNode);
     if (!def) return;
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#ffb347"; ctx.font = "bold 24px monospace";
-    ctx.fillText(def.name.toUpperCase(), PW / 2, 250);
-    ctx.fillStyle = "#e8fbff"; ctx.font = "14px monospace";
-    ctx.fillText(CAMP.EP_INTROS[def.ep] || "", PW / 2, 290);
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "13px monospace";
+    const nm = def.name.toUpperCase();
+    const nsc = PF.width(nm, 3) <= 484 ? 3 : 2;
+    PF.draw(ctx, nm, PW / 2, nsc === 3 ? 96 : 104, {
+      scale: nsc, align: "center", color: "#ffb347", outline: "#200a02", outlineW: 2, shadow: "#02050c", shadowOff: 2,
+    });
+    const introTxt = CAMP.EP_INTROS[def.ep] || "";
+    const used = PF.paragraph(ctx, introTxt, PW / 2 - 232, 158, 464, {
+      scale: 2, lineHeight: 24, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+    });
+    let y = 158 + used + 18;
     const bossName = def.bossKind ? ("BOSS: " + ((CAMP.BOSS_KINDS[def.bossKind] || {}).name || def.bossKind.toUpperCase())) : "NO BOSS";
-    ctx.fillText("THEME " + def.theme.toUpperCase() + " · " + bossName, PW / 2, 330);
-    if (def.cubeId) ctx.fillText("A marked carrier aboard carries a Datacube.", PW / 2, 356);
-    if (save.campaign.completedNodeIds.includes(def.id)) ctx.fillText("REPLAY — credits at ½ rate", PW / 2, 382);
-    ctx.fillStyle = "#7df9ff"; ctx.font = "bold 18px monospace";
-    ctx.fillText("ENTER — LAUNCH", PW / 2, 440);
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "12px monospace";
-    ctx.fillText("Esc — back to map", PW / 2, 466);
-    ctx.textAlign = "left";
+    PF.draw(ctx, "THEME " + def.theme.toUpperCase() + " · " + bossName, PW / 2, y, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    y += 22;
+    if (def.cubeId) {
+      PF.draw(ctx, "A marked carrier aboard carries a Datacube.", PW / 2, y, {
+        scale: 1, align: "center", color: "#7dd7f9", shadow: "#02050c", shadowOff: 1,
+      });
+      y += 20;
+    }
+    if (save.campaign.completedNodeIds.includes(def.id)) {
+      PF.draw(ctx, "REPLAY — credits at ½ rate", PW / 2, y, {
+        scale: 1, align: "center", color: "#ffb347", shadow: "#02050c", shadowOff: 1,
+      });
+    }
+    UI.prompt(ctx, "ENTER — LAUNCH", PW / 2, Math.max(y + 46, 470), runTime, "#7df9ff");
+    PF.draw(ctx, "Esc — back to map", PW / 2, Math.max(y + 46, 470) + 42, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawCubes() {
     drawPanel("DATACUBES");
-    ctx.font = "12px monospace"; ctx.textAlign = "left";
     const c = CAMP.CUBES[cubeSel];
+    if (!c) return;
     const found = save.datacubesFound.includes(c.id);
-    ctx.fillStyle = "#f4d03f"; ctx.font = "bold 18px monospace";
-    ctx.fillText(found ? ("CUBE " + c.id + ": " + c.title) : "??? — NOT FOUND", 40, 210);
-    ctx.font = "12px monospace"; ctx.fillStyle = "#8fa3bd";
-    ctx.fillText(found ? "Recovered." : "Hint: " + c.hint, 40, 234);
-    ctx.fillStyle = "#e8fbff"; ctx.font = "14px monospace";
-    if (found) wrapLines(c.text, 58).forEach((ln, i) => ctx.fillText(ln, 40, 280 + i * 22));
-    else ctx.fillText("Fly the hinted level and destroy the blinking gold carrier.", 40, 280);
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "12px monospace";
-    ctx.fillText("▲▼ browse · collected " + save.datacubesFound.length + "/14 · ENTER/Esc back", 40, PH - 40);
+    UI.panel(ctx, 28, 90, 484, 366, { fill: "rgba(8,14,26,0.86)", accent: "#2b7a92", inner: "#12405e", rivets: false, shadow: false });
+    UI.icon(ctx, found ? "cube" : "lock", 62, 126, 28, found ? "#7dd7f9" : "#5f7484");
+    const title = found ? ("CUBE " + c.id + " — " + c.title) : "??? — NOT FOUND";
+    PF.draw(ctx, title.slice(0, 34), 88, 104, {
+      scale: 2, color: "#f4d03f", outline: "#1c0e02", outlineW: 2, shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, found ? "Recovered." : ("Hint: " + c.hint).slice(0, 46), 88, 128, {
+      scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    UI.rule(ctx, 52, 154, 436, "#2b7a92");
+    let y = 170;
+    if (found) {
+      const paras = c.text.split(/\n+/);
+      for (const para of paras) {
+        const lines = PF.wrap(para, 432, 1);
+        for (const ln of lines) {
+          if (y > 424) break;
+          PF.draw(ctx, ln, 54, y, { scale: 1, color: "#e8fbff", shadow: "#02050c", shadowOff: 1 });
+          y += 13;
+        }
+        y += 6;
+      }
+    } else {
+      const txt = "Fly the hinted level and destroy the blinking gold carrier.";
+      PF.wrap(txt, 432, 1).forEach((ln) => {
+        PF.draw(ctx, ln, 54, y, { scale: 1, color: "#e8fbff", shadow: "#02050c", shadowOff: 1 });
+        y += 13;
+      });
+      PF.draw(ctx, "Encrypted datacube — signal not yet recovered.", 54, y + 8, {
+        scale: 1, color: "#5f7484", shadow: "#02050c", shadowOff: 1,
+      });
+    }
+    PF.draw(ctx, "COLLECTED " + save.datacubesFound.length + " / " + CAMP.CUBES.length, PW / 2, 478, {
+      scale: 1, align: "center", color: "#7dd7f9", shadow: "#02050c", shadowOff: 1,
+    });
+    UI.bar(ctx, 54, 496, 432, 10, save.datacubesFound.length / Math.max(1, CAMP.CUBES.length), { col: "#7dd7f9", seg: CAMP.CUBES.length });
+    PF.draw(ctx, "▲▼ browse · " + (cubeSel + 1) + " / " + CAMP.CUBES.length + " · ENTER / Esc — back", PW / 2, PH - 44, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawModPick() {
     drawPanel("EPISODE CLEAR — CHOOSE A MODIFIER");
     if (!modPick) return;
     modPick.cards.forEach((m, i) => {
-      const x = 24 + i * 168, sel = i === modPick.sel;
-      ctx.fillStyle = sel ? "#164e63" : "#101822"; ctx.fillRect(x, 220, 156, 180);
-      ctx.strokeStyle = sel ? "#7df9ff" : "#233140"; ctx.strokeRect(x, 220, 156, 180);
-      ctx.fillStyle = "#ffb347"; ctx.font = "bold 14px monospace"; ctx.textAlign = "center";
-      wrapLines(m.name.toUpperCase(), 16).forEach((ln, li) => ctx.fillText(ln, x + 78, 248 + li * 17));
-      ctx.fillStyle = "#e8fbff"; ctx.font = "11px monospace";
-      wrapLines(m.desc, 22).forEach((ln, li) => ctx.fillText(ln, x + 78, 292 + li * 15));
-      ctx.textAlign = "left";
+      const x = 24 + i * 168, y = 146, w = 156, h = 300, sel = i === modPick.sel;
+      UI.panel(ctx, x, y, w, h, {
+        accent: sel ? "#7df9ff" : "#40546c",
+        fill: sel ? "rgba(18,54,74,0.94)" : "rgba(10,18,30,0.88)",
+        inner: sel ? "#2b7a92" : "#233140", glow: sel, rivets: false,
+      });
+      if (sel) UI.cursor(ctx, x + w / 2, y - 10, runTime, "#7df9ff", 0);
+      UI.icon(ctx, "star", x + w / 2, y + 28, 24, sel ? "#ffd166" : "#7b8fa3");
+      const nmLines = PF.wrap(m.name.toUpperCase(), 132, 2);
+      let ny = y + 50;
+      nmLines.forEach((ln) => {
+        PF.draw(ctx, ln, x + w / 2, ny, {
+          scale: 2, align: "center", color: sel ? "#ffe9a8" : "#ffb347", shadow: "#02050c", shadowOff: 1,
+        });
+        ny += 17;
+      });
+      const divY = ny + 4;
+      ctx.fillStyle = sel ? "rgba(125,249,255,0.5)" : "rgba(70,100,136,0.5)";
+      ctx.fillRect(x + 18, divY, w - 36, 1);
+      ctx.fillStyle = "#c98f3a"; ctx.fillRect(x + w / 2 - 12, divY, 24, 1);
+      const dLines = PF.wrap(m.desc, 132, 1);
+      let dy = divY + 14;
+      dLines.slice(0, 9).forEach((ln) => {
+        PF.draw(ctx, ln, x + w / 2, dy, {
+          scale: 1, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+        });
+        dy += 12;
+      });
     });
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "12px monospace"; ctx.textAlign = "center";
-    ctx.fillText("◀▶ choose · ENTER apply for the rest of this campaign file (Arcade/Timed unaffected)", PW / 2, 460);
-    ctx.textAlign = "left";
+    PF.draw(ctx, "◀▶ choose · ENTER apply for the rest of this campaign file (Arcade/Timed unaffected)", PW / 2, 494, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "Modifiers persist until the campaign file ends.", PW / 2, 518, {
+      scale: 1, align: "center", color: "#5f7484", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawCreditsRoll() {
-    ctx.fillStyle = "rgba(5,10,18,0.96)"; ctx.fillRect(0, 0, PW, PH);
+    ctx.fillStyle = "rgba(4,8,18,0.96)"; ctx.fillRect(0, 0, PW, PH);
     const lines = CAMP.CREDITS_LINES;
-    const totalH = lines.length * 30;
-    const y0 = PH - creditsT * 55;
-    ctx.textAlign = "center";
+    // build wrapped credits entries
+    const items = [];
     lines.forEach((ln, i) => {
-      const y = y0 + i * 30;
-      if (y < -30 || y > PH + 30) return;
-      ctx.fillStyle = i === 0 ? "#7df9ff" : "#cfd8dc";
-      ctx.font = (i === 0 ? "bold 34px" : "15px") + " monospace";
-      ctx.fillText(ln, PW / 2, y);
+      if (i === 0) {
+        items.push({ text: ln, scale: 4, color: "#ffd166", step: 26 });
+        items.push({ gap: 18 });
+      } else if (!ln) {
+        items.push({ gap: 18 });
+      } else {
+        const col = i === 1 ? "#7df9ff" : (ln.indexOf(".....") >= 0 ? "#e8fbff" : "#cfd8dc");
+        const wrapped = PF.wrap(ln, 488, 2);
+        wrapped.forEach((sub) => items.push({ text: sub, scale: 2, color: col, step: 24 }));
+      }
     });
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-    ctx.fillText("ENTER — skip", PW / 2, PH - 16);
-    ctx.textAlign = "left";
+    const y0 = PH - creditsT * 55;
+    let y = y0;
+    ctx.save();
+    for (const it of items) {
+      if (it.gap) { y += it.gap; continue; }
+      if (y > -40 && y < PH + 40) {
+        PF.draw(ctx, it.text, PW / 2, Math.round(y), {
+          scale: it.scale, align: "center", color: it.color,
+          outline: it.scale >= 4 ? "#1c0e02" : null, outlineW: it.scale >= 4 ? 2 : 1,
+          shadow: "#02050c", shadowOff: 1,
+        });
+      }
+      y += it.step || 24;
+    }
+    ctx.restore();
+    // gentle top / bottom fades
+    const gt = ctx.createLinearGradient(0, 0, 0, 74);
+    gt.addColorStop(0, "rgba(4,8,18,0.98)"); gt.addColorStop(1, "rgba(4,8,18,0)");
+    ctx.fillStyle = gt; ctx.fillRect(0, 0, PW, 74);
+    const gb = ctx.createLinearGradient(0, PH - 64, 0, PH);
+    gb.addColorStop(0, "rgba(4,8,18,0)"); gb.addColorStop(1, "rgba(4,8,18,0.98)");
+    ctx.fillStyle = gb; ctx.fillRect(0, PH - 64, PW, 64);
+    UI.tag(ctx, "ENTER — SKIP", PW / 2, PH - 28, { tone: "grey", align: "center" });
   }
+
   function drawRewards() {
     drawPanel("COMPLETION REWARDS");
-    ctx.font = "14px monospace"; ctx.textAlign = "center";
     const rows = [
       "Prototype Stalker Mk.II hull — added to your hangar (usable in new campaigns)",
       save.unlocked.impossible ? "IMPOSSIBLE difficulty — UNLOCKED" : "Impossible difficulty: finish on Hard",
@@ -3983,222 +3925,397 @@
       "GRAVITIUM · SAVARA · IXMUCANE · STELLARIS",
       "(These unlock nothing extra in this build; unlocks above are already granted.)",
     ];
+    let y = 106;
     rows.forEach((ln, i) => {
-      ctx.fillStyle = i === 5 || i === 6 ? "#f4d03f" : "#e8fbff";
-      ctx.font = (i === 6 ? "bold 16px" : "14px") + " monospace";
-      if (ln) ctx.fillText(ln, PW / 2, 240 + i * 26);
+      if (!ln) { y += 14; return; }
+      const sc = i === 7 ? 1 : 2;
+      const col = (i === 5 || i === 6) ? "#f4d03f" : (i === 7 ? "#8fa3bd" : "#e8fbff");
+      const wrapped = PF.wrap(ln, 500, sc);
+      wrapped.forEach((sub) => {
+        PF.draw(ctx, sub, PW / 2, y, {
+          scale: sc, align: "center", color: col, shadow: "#02050c", shadowOff: 1,
+        });
+        y += sc === 2 ? 22 : 13;
+      });
+      y += 6;
     });
-    ctx.fillStyle = "#7df9ff"; ctx.font = "bold 16px monospace";
-    ctx.fillText("ENTER — TITLE (New Game+ keeps your ship)", PW / 2, 500);
-    ctx.textAlign = "left";
+    UI.prompt(ctx, "ENTER — TITLE", PW / 2, 552, runTime, "#7df9ff");
+    PF.draw(ctx, "New Game+ keeps your ship", PW / 2, 588, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawArcadeSelect() {
     drawPanel("ARCADE MODE");
-    ctx.font = "13px monospace"; ctx.textAlign = "center"; ctx.fillStyle = "#8fa3bd";
-    ctx.fillText("6-level run: Colony Rim → Canyon Run → Minefield → Savara Approach → Deliani City → Escape", PW / 2, 196);
-    ctx.fillText("No shop. Orbs level your front gun (3·6·12·24…). Pods swap weapons.", PW / 2, 218);
+    PF.draw(ctx, "6-level run: Colony Rim → Canyon Run → Minefield →", PW / 2, 90, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "Savara Approach → Deliani City → Escape", PW / 2, 104, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "No shop. Orbs level your front gun (3·6·12·24…). Pods swap weapons.", PW / 2, 126, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
     const rows = [
       ["PLAYERS", arcadeCfgSel.players + "P"],
       ["DIFFICULTY", arcadeCfgSel.difficulty.toUpperCase()],
     ];
     rows.forEach(([k, v], i) => {
-      const sel = arcadeCfgSel.field === i;
-      ctx.fillStyle = sel ? "#fff" : "#9fb3bd"; ctx.font = "bold 18px monospace";
-      ctx.fillText((sel ? "> " : "  ") + k + ": " + v, PW / 2, 290 + i * 44);
+      const sel = arcadeCfgSel.field === i, y = 184 + i * 60;
+      UI.row(ctx, 130, y, 280, 46, { sel });
+      if (sel) UI.cursor(ctx, 144, y + 23, runTime, "#ffd166");
+      PF.draw(ctx, k, 158, y + 16, {
+        scale: 2, color: sel ? "#ffffff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, v, 396, y + 16, {
+        scale: 2, align: "right", color: sel ? "#7df9ff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
     });
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-    ctx.fillText(arcadeCfgSel.players === 2 ? "P1: WASD+Space/K · P2: Arrows+Numpad0/Numpad1 (shared lives)" : "P1: WASD+Space · orbs from carriers level the front gun", PW / 2, 420);
-    ctx.fillText("▲▼ field · ◀▶ value · ENTER launch · Esc back", PW / 2, 446);
-    ctx.textAlign = "left";
+    const desc = arcadeCfgSel.players === 2 ? "P1: WASD+Space/K · P2: Arrows+Numpad0/Numpad1 (shared lives)" : "P1: WASD+Space · orbs from carriers level the front gun";
+    PF.draw(ctx, desc, PW / 2, 372, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "▲▼ field · ◀▶ value · ENTER launch · Esc back", PW / 2, 398, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    UI.prompt(ctx, "ENTER — LAUNCH", PW / 2, 474, runTime, "#7df9ff");
+    PF.draw(ctx, "Esc — back to title", PW / 2, 516, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawTimedSelect() {
     drawPanel("TIMED BATTLE — 5:00");
-    const names = TIMED_LEVELS.map((id) => CAMP.levelById(id).name);
+    const names = TIMED_LEVELS.map((id) => (CAMP.levelById(id) || { name: id }).name);
     const rows = [
-      ["LEVEL", names[timedSel.level].toUpperCase()],
+      ["LEVEL", (names[timedSel.level] || "?").toUpperCase()],
       ["DIFFICULTY", timedSel.difficulty.toUpperCase()],
       ["PLAYERS", (timedSel.players || 1) + "P"],
     ];
     rows.forEach(([k, v], i) => {
-      const sel = timedSel.field === i;
-      ctx.fillStyle = sel ? "#fff" : "#9fb3bd"; ctx.font = "bold 18px monospace"; ctx.textAlign = "center";
-      ctx.fillText((sel ? "> " : "  ") + k + ": " + v, PW / 2, 250 + i * 48);
+      const sel = timedSel.field === i, y = 154 + i * 60;
+      UI.row(ctx, 96, y, 348, 46, { sel });
+      if (sel) UI.cursor(ctx, 110, y + 23, runTime, "#ffd166");
+      PF.draw(ctx, k, 126, y + 16, {
+        scale: 2, color: sel ? "#ffffff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, v, 426, y + 16, {
+        scale: 2, align: "right", color: sel ? "#7df9ff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
     });
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-    ctx.fillText("Score = kills + %destroyed + time-left + hull bonuses. Boss kill ends early.", PW / 2, 430);
-    ctx.fillText("▲▼ field · ◀▶ value · ENTER launch · Esc back", PW / 2, 456);
-    ctx.textAlign = "left";
+    PF.draw(ctx, "Score = kills + %destroyed + time-left + hull bonuses. Boss kill ends early.", PW / 2, 372, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "▲▼ field · ◀▶ value · ENTER launch · Esc back", PW / 2, 398, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    UI.prompt(ctx, "ENTER — LAUNCH", PW / 2, 474, runTime, "#7df9ff");
+    PF.draw(ctx, "Esc — back to title", PW / 2, 516, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawChallenges() {
     drawPanel("BOSS CHALLENGES");
     CAMP.CHALLENGES.forEach((c, i) => {
-      const y = 220 + i * 64, sel = i === challengeSel;
+      const y = 116 + i * 92, sel = i === challengeSel;
       const done = save.meta.challengesDone.includes(c.id);
-      ctx.fillStyle = sel ? "#164e63" : "#101822"; ctx.fillRect(70, y - 26, 400, 52);
-      ctx.strokeStyle = sel ? "#7df9ff" : "#233140"; ctx.strokeRect(70, y - 26, 400, 52);
-      ctx.fillStyle = done ? "#82e0aa" : sel ? "#fff" : "#9fb3bd"; ctx.font = "bold 15px monospace";
-      ctx.fillText((done ? "✓ " : "") + c.bossName + " — " + c.constraint, 86, y - 6);
-      ctx.font = "11px monospace"; ctx.fillStyle = "#8fa3bd";
-      ctx.fillText(done ? "Trim reward: " + c.trim : "Reward trim: " + c.trim, 86, y + 12);
+      UI.row(ctx, 50, y, 440, 78, { sel, tone: done ? "green" : "red" });
+      if (sel) UI.cursor(ctx, 64, y + 39, runTime, "#ffd166");
+      UI.icon(ctx, done ? "check" : "skull", 92, y + 34, 24, done ? "#82e0aa" : (sel ? "#ffd166" : "#9fb3bd"));
+      PF.draw(ctx, c.bossName, 118, y + 9, {
+        scale: 2, color: done ? "#82e0aa" : sel ? "#ffffff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, "Constraint: " + c.constraint, 118, y + 30, {
+        scale: 1, color: "#ffb347", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, (done ? "Trim reward unlocked: " : "Reward trim: ") + c.trim, 118, y + 47, {
+        scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      if (done) UI.tag(ctx, "CLEARED", 476, y + 10, { tone: "green", align: "right" });
     });
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "12px monospace"; ctx.textAlign = "center";
-    ctx.fillText("▲▼ select · ENTER fly · Esc back", PW / 2, 540);
-    ctx.textAlign = "left";
+    UI.prompt(ctx, "ENTER — FLY CHALLENGE", PW / 2, 556, runTime, "#7df9ff");
+    PF.draw(ctx, "▲▼ select · Esc back to title", PW / 2, 598, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawScoreEntry() {
     drawPanel("NEW HIGH SCORE!");
     if (!scoreEntry) return;
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#f4d03f"; ctx.font = "bold 28px monospace";
-    ctx.fillText(scoreEntry.score.toLocaleString(), PW / 2, 240);
-    ctx.fillStyle = "#fff"; ctx.font = "bold 40px monospace";
+    PF.draw(ctx, "FINAL SCORE", PW / 2, 108, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, scoreEntry.score.toLocaleString(), PW / 2, 128, {
+      scale: 4, align: "center", color: "#f4d03f", outline: "#1c0e02", outlineW: 2, shadow: "#02050c", shadowOff: 2,
+    });
+    PF.draw(ctx, "ENTER YOUR INITIALS", PW / 2, 188, {
+      scale: 1, align: "center", color: "#7df9ff", shadow: "#02050c", shadowOff: 1,
+    });
     const s = scoreEntry.initials.padEnd(3, " ");
-    ctx.fillText(s.split("").join(" "), PW / 2, 320);
-    ctx.fillStyle = "#ff9a3d"; ctx.font = "bold 20px monospace";
-    ctx.fillText("▾", PW / 2 - 34 + scoreEntry.cursor * 34, 348);
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "13px monospace";
-    ctx.fillText("Type 3 initials (A–Z) · Backspace · ENTER confirm" + (assistedRun() ? " · ASSISTED run (badged)" : ""), PW / 2, 400);
-    ctx.textAlign = "left";
+    for (let i = 0; i < 3; i++) {
+      const cx = PW / 2 - 72 + i * 72, sel = scoreEntry.cursor === i;
+      UI.row(ctx, cx - 28, 228, 56, 64, { sel, tone: "gold" });
+      PF.draw(ctx, s[i] === " " ? "_" : s[i], cx, 246, {
+        scale: 4, align: "center", color: sel ? "#ffffff" : "#ffd166", shadow: "#02050c", shadowOff: 2,
+      });
+      if (sel) UI.cursor(ctx, cx, 212, runTime, "#ff9a3d", 0);
+    }
+    PF.draw(ctx, "Type 3 initials (A–Z) · Backspace · ENTER confirm", PW / 2, 338, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    if (assistedRun()) {
+      PF.draw(ctx, "Assisted run — badged on the leaderboard", PW / 2, 362, {
+        scale: 1, align: "center", color: "#ff9a3d", shadow: "#02050c", shadowOff: 1,
+      });
+    }
+    UI.prompt(ctx, "ENTER — CONFIRM", PW / 2, 458, runTime, "#7df9ff");
   }
+
   function drawEndlessSelect() {
     drawPanel("ENDLESS — PROCEDURAL SECTORS");
-    const opts = ["RANDOM SEED", "DAILY SECTOR (" + (endlessDailyInfo ? endlessDailyInfo.dateStr : CAMP.dailySeed().dateStr) + ")", "ENTER SEED CODE"];
+    const opts = [
+      "RANDOM SEED",
+      "DAILY SECTOR (" + (endlessDailyInfo ? endlessDailyInfo.dateStr : CAMP.dailySeed().dateStr) + ")",
+      "ENTER SEED CODE",
+    ];
     opts.forEach((o, i) => {
-      const sel = i === endlessSel;
-      ctx.fillStyle = sel ? "#fff" : "#9fb3bd"; ctx.font = "bold 17px monospace"; ctx.textAlign = "center";
-      ctx.fillText((sel ? "> " : "  ") + o, PW / 2, 250 + i * 48);
+      const sel = i === endlessSel, y = 152 + i * 58;
+      UI.row(ctx, 100, y, 340, 46, { sel });
+      if (sel) UI.cursor(ctx, 114, y + 23, runTime, "#ffd166");
+      PF.draw(ctx, o, PW / 2, y + 16, {
+        scale: 2, align: "center", color: sel ? "#ffffff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
     });
     if (endlessSel === 2) {
-      ctx.fillStyle = "#f4d03f"; ctx.font = "bold 20px monospace";
-      ctx.fillText("TYR-" + (endlessCode || "______"), PW / 2, 430);
-      ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-      ctx.fillText("Type A–Z / 0–9 · Backspace erase", PW / 2, 456);
+      UI.panel(ctx, 140, 334, 260, 78, {
+        fill: "rgba(8,14,26,0.92)", accent: "#7df9ff", inner: "#2b7a92", rivets: false, shadow: false,
+      });
+      PF.draw(ctx, "TYR-" + (endlessCode || "______"), PW / 2, 358, {
+        scale: 3, align: "center", color: "#f4d03f", outline: "#1c0e02", outlineW: 2, shadow: "#02050c", shadowOff: 2,
+      });
+      PF.draw(ctx, "Type A–Z / 0–9 · Backspace erase", PW / 2, 430, {
+        scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+      });
     }
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "12px monospace";
-    ctx.fillText("Same seed + sector = same sectors. Campaign save untouched. Rest shop between sectors.", PW / 2, 520);
-    ctx.fillText("▲▼ select · ENTER launch · Esc back", PW / 2, 546);
-    ctx.textAlign = "left";
+    PF.draw(ctx, "Same seed + sector = same sectors. Campaign save untouched. Rest shop between sectors.", PW / 2, 526, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "▲▼ select · ENTER launch · Esc back", PW / 2, 550, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    UI.prompt(ctx, "ENTER — LAUNCH", PW / 2, 604, runTime, "#7df9ff");
   }
+
   function drawSettings() {
+    if (settingsPage === 1) {
+      drawPanel("LEADERBOARDS");
+      drawBoardsPanel();
+      return;
+    }
     drawPanel("OPTIONS");
-    if (settingsPage === 1) { drawBoardsPanel(); return; }
     const items = settingsItems();
-    const viewH = 12, start = clamp(settingsSel - 5, 0, Math.max(0, items.length - viewH));
-    ctx.font = "13px monospace";
+    const viewH = 14;
+    const start = clamp(settingsSel - Math.floor(viewH / 2), 0, Math.max(0, items.length - viewH));
+    const listY = 106, rowH = 32;
     for (let vi = 0; vi < viewH; vi++) {
       const idx = start + vi; if (idx >= items.length) break;
-      const it = items[idx], y = 196 + vi * 34, sel = idx === settingsSel;
-      ctx.fillStyle = sel ? "#164e63" : "rgba(16,24,34,0.7)";
-      ctx.fillRect(36, y - 20, PW - 72, 28);
-      ctx.fillStyle = sel ? "#fff" : "#9fb3bd";
-      ctx.fillText(it.label, 48, y);
-      ctx.textAlign = "right"; ctx.fillStyle = "#7df9ff";
-      ctx.fillText(rebindCapture === it.bind && it.bind ? "PRESS A KEY…" : it.val(), PW - 48, y);
-      ctx.textAlign = "left";
+      const it = items[idx], y = listY + vi * rowH, sel = idx === settingsSel;
+      UI.row(ctx, 28, y, PW - 56, 26, { sel });
+      PF.draw(ctx, it.label, 42, y + 9, {
+        scale: 1, color: sel ? "#ffffff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      const val = (rebindCapture === it.bind && it.bind) ? "PRESS A KEY…" : it.val();
+      PF.draw(ctx, String(val), PW - 42, y + 9, {
+        scale: 1, align: "right", color: sel ? "#ffe9a8" : "#7df9ff", shadow: "#02050c", shadowOff: 1,
+      });
     }
-    ctx.fillStyle = "#8fa3bd"; ctx.font = "11px monospace";
-    ctx.fillText("▲▼ select · ◀▶ adjust · ENTER activate/bind · Esc back", 36, PH - 56);
-    if (settingsMsg) { ctx.fillStyle = "#f4d03f"; ctx.font = "bold 12px monospace"; ctx.fillText(settingsMsg, 36, PH - 32); }
+    PF.draw(ctx, "ITEM " + (settingsSel + 1) + " / " + items.length, PW - 28, 84, {
+      scale: 1, align: "right", color: "#5f7484", shadow: "#02050c", shadowOff: 1,
+    });
     if (PENDING_TOASTS.length) {
-      ctx.fillStyle = "#82e0aa"; ctx.font = "bold 12px monospace";
-      ctx.fillText(PENDING_TOASTS[0], 36, 176);
+      PF.draw(ctx, String(PENDING_TOASTS[0]).slice(0, 46), 28, 84, {
+        scale: 1, color: "#82e0aa", shadow: "#02050c", shadowOff: 1,
+      });
+    }
+    PF.draw(ctx, "▲▼ select · ◀▶ adjust · ENTER activate/bind · Esc back", 28, PH - 62, {
+      scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    if (settingsMsg) {
+      PF.draw(ctx, settingsMsg.slice(0, 78), 28, PH - 38, {
+        scale: 1, color: "#f4d03f", shadow: "#02050c", shadowOff: 1,
+      });
     }
   }
+
   function drawBoardsPanel() {
-    ctx.font = "13px monospace"; ctx.fillStyle = "#7df9ff";
-    ctx.fillText("LEADERBOARDS (local) — Esc/Enter back", 36, 196);
-    ctx.font = "12px monospace";
-    let y = 222;
-    const line = (txt, col) => { ctx.fillStyle = col || "#cfd8dc"; ctx.fillText(txt, 36, y); y += 19; };
+    PF.draw(ctx, "LOCAL SCORES — stored in this browser save", 28, 92, {
+      scale: 1, color: "#7df9ff", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, "Esc / ENTER — back", PW - 28, 92, {
+      scale: 1, align: "right", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
     const boardsList = [
-      ["ARCADE MEDIUM", save.boards.arcade.medium], ["ARCADE HARD", save.boards.arcade.hard],
-      ["BOSS RUSH", save.boards.bossrush], ["ENDLESS", save.boards.endlessOverall], ["ENDLESS DAILY", save.boards.endlessDaily],
+      ["ARCADE MEDIUM", save.boards.arcade.medium],
+      ["ARCADE HARD", save.boards.arcade.hard],
+      ["BOSS RUSH", save.boards.bossrush],
+      ["ENDLESS", save.boards.endlessOverall],
+      ["ENDLESS DAILY", save.boards.endlessDaily],
     ];
-    for (const [label, arr] of boardsList) {
-      line("— " + label + " —", "#ffb347");
-      if (!arr.length) line("  (no scores yet)");
-      arr.slice(0, 5).forEach((e, i) => line("  " + (i + 1) + ". " + e.name + "  " + e.score.toLocaleString() + (e.assist ? " [AST]" : "")));
-      y += 8; if (y > PH - 120) break;
-    }
-    for (const id of TIMED_LEVELS) {
-      const arr = save.boards.timed[id] || [];
-      line("— TIMED " + (CAMP.levelById(id) || {}).name + " —", "#ffb347");
-      if (!arr.length) line("  (no scores yet)");
-      arr.slice(0, 3).forEach((e, i) => line("  " + (i + 1) + ". " + e.name + "  " + e.score.toLocaleString() + (e.assist ? " [AST]" : "")));
-      y += 8; if (y > PH - 80) break;
-    }
-    ctx.fillStyle = "#8fa3bd";
-    ctx.fillText("AST = assist-assisted run (badged, ranked below clean scores)", 36, PH - 40);
+    const timedList = TIMED_LEVELS.map((id) => ["TIMED " + ((CAMP.levelById(id) || {}).name || id).toUpperCase(), save.boards.timed[id] || []]);
+    const groups = boardsList.concat(timedList);
+    const cols = [[], []];
+    groups.forEach((g, i) => cols[i < 4 ? 0 : 1].push(g));
+    cols.forEach((col, ci) => {
+      const cx = ci === 0 ? 26 : 278;
+      let y = 122;
+      for (const [label, arr] of col) {
+        PF.draw(ctx, "— " + label + " —", cx, y, {
+          scale: 1, color: "#ffb347", shadow: "#02050c", shadowOff: 1,
+        });
+        y += 14;
+        if (!arr.length) {
+          PF.draw(ctx, "(no scores yet)", cx + 6, y, {
+            scale: 1, color: "#5f7484", shadow: "#02050c", shadowOff: 1,
+          });
+          y += 13;
+        } else {
+          arr.slice(0, 5).forEach((e, i) => {
+            const txt = (i + 1) + ". " + e.name + "  " + e.score.toLocaleString() + (e.assist ? " [AST]" : "");
+            PF.draw(ctx, txt.slice(0, 39), cx + 6, y, {
+              scale: 1, color: i === 0 ? "#f4fbff" : "#b6c7d6", shadow: "#02050c", shadowOff: 1,
+            });
+            y += 13;
+          });
+        }
+        y += 10;
+      }
+    });
+    PF.draw(ctx, "AST = assist-assisted run (badged, ranked below clean scores)", 28, PH - 48, {
+      scale: 1, color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawTimedOver() {
     drawPanel("TIMED BATTLE RESULT");
     const r = lastResults || { timed: { kills: 0, destruction: 0, timeBonus: 0, hullBonus: 0 }, score: 0, pct: 0, bossKill: false };
     const t = r.timed || {};
-    ctx.font = "16px monospace"; ctx.textAlign = "center";
     const rows = [
       ["KILLS SCORE", (t.kills || 0).toLocaleString()],
       ["% DESTROYED " + Math.round((r.pct || 0) * 100) + "%", (t.destruction || 0).toLocaleString()],
       ["TIME BONUS", (t.timeBonus || 0).toLocaleString()],
       ["HULL BONUS", (t.hullBonus || 0).toLocaleString()],
-      ["FINAL", (r.score || 0).toLocaleString()],
     ];
     rows.forEach(([k, v], i) => {
-      ctx.fillStyle = "#9fb3bd"; ctx.fillText(k, PW / 2 - 120, 240 + i * 36);
-      ctx.fillStyle = i === 4 ? "#f4d03f" : "#fff"; ctx.fillText(v, PW / 2 + 120, 240 + i * 36);
+      const y = 152 + i * 40;
+      PF.draw(ctx, k, PW / 2 - 16, y, {
+        scale: 2, align: "right", color: "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, v, PW / 2 + 16, y, {
+        scale: 2, color: "#ffffff", shadow: "#02050c", shadowOff: 1,
+      });
     });
-    ctx.fillStyle = "#7df9ff"; ctx.font = "bold 16px monospace";
-    ctx.fillText((r.bossKill ? "BOSS KILL — EARLY FINISH" : "TIME UP") + " · ENTER — TITLE", PW / 2, 480);
-    ctx.textAlign = "left";
+    UI.rule(ctx, PW / 2 - 160, 314, 320, "#c98f3a");
+    PF.draw(ctx, "FINAL", PW / 2 - 16, 340, {
+      scale: 2, align: "right", color: "#ffd166", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, (r.score || 0).toLocaleString(), PW / 2 + 16, 334, {
+      scale: 3, color: "#f4d03f", outline: "#1c0e02", outlineW: 2, shadow: "#02050c", shadowOff: 2,
+    });
+    PF.draw(ctx, r.bossKill ? "BOSS KILL — EARLY FINISH" : "TIME UP", PW / 2, 456, {
+      scale: 2, align: "center", color: r.bossKill ? "#82e0aa" : "#ffd166", shadow: "#02050c", shadowOff: 1,
+    });
+    UI.prompt(ctx, "ENTER — TITLE", PW / 2, 520, runTime, "#7df9ff");
   }
 
   function drawPause() {
     drawPanel("PAUSED");
-    ctx.font = "18px monospace";
     PAUSE_ITEMS.forEach((s, i) => {
-      const y = 210 + i * 36, sel = i === pauseSel;
-      if (sel) { ctx.fillStyle = "#7df9ff"; ctx.fillText(">", 150, y); }
-      ctx.fillStyle = sel ? "#fff" : "#9fb3bd";
+      const y = 104 + i * 32, sel = i === pauseSel;
+      UI.row(ctx, 86, y, 368, 28, { sel });
+      if (sel) UI.cursor(ctx, 100, y + 14, runTime, "#7df9ff");
       let label = s;
       if (s === "Music Volume") label += "  " + Math.round(AU.getMusicVolume() * 100) + "%  < >";
       if (s === "SFX Volume") label += "  " + Math.round(AU.getSfxVolume() * 100) + "%  < >";
       if (s === "Mute") label += "  " + (save.muted ? "ON" : "OFF");
       if (s === "Debug Hitbox") label += "  " + (debugHitbox ? "ON" : "OFF");
-      if (s === "Reset Save") label += pauseResetArm ? "  — PRESS ENTER AGAIN TO CONFIRM" : "";
-      ctx.fillText(label, 175, y);
+      PF.draw(ctx, label, 120, y + 7, {
+        scale: 2, color: sel ? "#ffffff" : "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
     });
-    ctx.fillStyle = "#cfd8dc"; ctx.font = "13px monospace";
-    ctx.fillText("Arrows/W-S move, Enter select, Left/Right adjust volume.", 70, 210 + PAUSE_ITEMS.length * 36 + 24);
+    PF.draw(ctx, "Arrows/W-S move · Enter select · Left/Right adjust volume", PW / 2, 420, {
+      scale: 1, align: "center", color: "#cfd8dc", shadow: "#02050c", shadowOff: 1,
+    });
+    if (pauseResetArm) {
+      PF.draw(ctx, "Reset Save armed — press ENTER again to confirm", PW / 2, 442, {
+        scale: 1, align: "center", color: "#ff9a3d", shadow: "#200a02", shadowOff: 1,
+      });
+    }
     const lo = save.loadout;
     const skTxt = (s) => { const d = sideDef(s); return d ? d.name + " Lv" + lo[s].lv : "empty"; };
-    ctx.fillText("Loadout (read-only): " + hullDef().name + " · " + frontDef().name + " Lv" + effLv("front") + (isClamped("front") ? " (clamped!)" : ""), 70, 210 + PAUSE_ITEMS.length * 36 + 48);
-    ctx.fillText(rearDef().name + " Lv" + effLv("rear") + " " + lo.rear.mode + " · SK-L " + skTxt("sideL") + " · SK-R " + skTxt("sideR"), 70, 210 + PAUSE_ITEMS.length * 36 + 70);
-    ctx.fillText(shieldDef().name + " · " + genDef().name + " · Credits " + save.credits.toLocaleString(), 70, 210 + PAUSE_ITEMS.length * 36 + 92);
+    UI.panel(ctx, 24, 468, 492, 134, { fill: "rgba(8,14,26,0.86)", accent: "#2b7a92", inner: "#12405e", rivets: false, shadow: false });
+    PF.draw(ctx, "LOADOUT", 40, 480, { scale: 1, color: "#7df9ff", shadow: "#02050c", shadowOff: 1 });
+    const loadLines = [
+      "HULL  " + hullDef().name + "   CREDITS  " + save.credits.toLocaleString(),
+      "FRONT " + frontDef().name + " Lv" + effLv("front") + (isClamped("front") ? " (clamped!)" : ""),
+      "REAR  " + rearDef().name + " Lv" + effLv("rear") + " " + lo.rear.mode.toUpperCase(),
+      "SIDE  L: " + skTxt("sideL") + "   R: " + skTxt("sideR"),
+      "SHLD  " + shieldDef().name + "   GEN  " + genDef().name,
+    ];
+    loadLines.forEach((ln, i) => PF.draw(ctx, ln.slice(0, 78), 40, 500 + i * 17, {
+      scale: 1, color: i === 0 ? "#e8fbff" : "#b6c7d6", shadow: "#02050c", shadowOff: 1,
+    }));
   }
+
   function drawGameOver() {
     drawPanel("GAME OVER");
-    ctx.font = "17px monospace"; ctx.fillStyle = "#fff"; ctx.textAlign = "center";
-    ctx.fillText("SCORE  " + score.toLocaleString(), PW / 2, 230);
-    ctx.fillStyle = "#f4d03f";
     const mode = RUN ? RUN.mode : "campaign";
+    const cx = PW / 2;
+    UI.icon(ctx, "skull", cx, 104, 36, "#ff6b5e");
+    PF.draw(ctx, "SCORE", cx, 136, {
+      scale: 1, align: "center", color: "#8fa3bd", shadow: "#02050c", shadowOff: 1,
+    });
+    PF.draw(ctx, score.toLocaleString(), cx, 154, {
+      scale: 4, align: "center", color: "#ffffff", outline: "#02050c", outlineW: 2, shadow: "#02050c", shadowOff: 2,
+    });
+    let y = 206;
     if (mode === "campaign") {
-      ctx.fillText("PENDING CREDITS  " + pendingCredits.toLocaleString(), PW / 2, 262);
-      ctx.fillStyle = "#e8fbff"; ctx.font = "14px monospace";
-      ctx.fillText(RUN && RUN.failReason ? RUN.failReason : "Quit to Title keeps every credit earned this level.", PW / 2, 300);
-      ctx.fillText("CREDIT TOTAL  " + save.credits.toLocaleString(), PW / 2, 326);
+      PF.draw(ctx, "PENDING CREDITS  " + pendingCredits.toLocaleString(), cx, y, {
+        scale: 2, align: "center", color: "#f4d03f", outline: "#1c0e02", outlineW: 2, shadow: "#02050c", shadowOff: 1,
+      });
+      y += 36;
+      const failTxt = (RUN && RUN.failReason) ? RUN.failReason : "Quit to Title keeps every credit earned this level.";
+      const used = PF.paragraph(ctx, failTxt, cx - 230, y, 460, {
+        scale: 2, lineHeight: 22, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+      });
+      y += used + 12;
+      PF.draw(ctx, "CREDIT TOTAL  " + save.credits.toLocaleString(), cx, y, {
+        scale: 2, align: "center", color: "#f4d03f", shadow: "#02050c", shadowOff: 1,
+      });
     } else {
-      ctx.fillText("FINAL SCORE  " + ((RUN && RUN.finalScore !== undefined ? RUN.finalScore : score)).toLocaleString(), PW / 2, 262);
-      ctx.fillStyle = "#e8fbff"; ctx.font = "14px monospace";
-      ctx.fillText(mode === "arcade" ? "Arcade run over — no credits, no shop." : mode === "endless" ? "Endless run saved. Campaign gear restored on exit." : "Run over.", PW / 2, 300);
+      const finalScore = RUN && RUN.finalScore !== undefined ? RUN.finalScore : score;
+      PF.draw(ctx, "FINAL SCORE  " + finalScore.toLocaleString(), cx, y, {
+        scale: 2, align: "center", color: "#f4d03f", outline: "#1c0e02", outlineW: 2, shadow: "#02050c", shadowOff: 1,
+      });
+      y += 36;
+      const msg = mode === "arcade" ? "Arcade run over — no credits, no shop."
+        : mode === "endless" ? "Endless run saved. Campaign gear restored on exit." : "Run over.";
+      const used = PF.paragraph(ctx, msg, cx - 230, y, 460, {
+        scale: 2, lineHeight: 22, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+      });
+      y += used + 12;
     }
-    ctx.font = "bold 18px monospace"; ctx.fillStyle = "#7df9ff";
-    ctx.fillText("R / ENTER — RETRY", PW / 2, 386);
-    ctx.fillText(mode === "campaign" ? "T / ESC — MAP (keep credits)" : "T / ESC — TITLE", PW / 2, 418);
-    ctx.textAlign = "left";
+    UI.prompt(ctx, "R / ENTER — RETRY", cx, 452, runTime, "#7df9ff");
+    PF.draw(ctx, mode === "campaign" ? "T / ESC — MAP (keep credits)" : "T / ESC — TITLE", cx, 494, {
+      scale: 2, align: "center", color: "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
+
   function drawResults() {
     drawPanel("LEVEL COMPLETE");
     const r = lastResults || { score: 0, pct: 0, earned: 0, bonus: 0, accuracy: 0 };
-    ctx.font = "18px monospace"; ctx.fillStyle = "#fff"; ctx.textAlign = "center";
+    const cx = PW / 2;
+    UI.icon(ctx, "star", cx, 96, 28, "#ffd166");
     const rows = [
       ["SCORE", r.score.toLocaleString()],
       ["DESTROYED", Math.round(r.pct * 100) + "%  (" + killedDestructibles + "/" + totalDestructibles + ")"],
@@ -4208,14 +4325,20 @@
       ["BALANCE", save.credits.toLocaleString()],
     ];
     rows.forEach(([k, v], i) => {
-      ctx.fillStyle = "#9fb3bd"; ctx.fillText(k, PW / 2 - 130, 230 + i * 34);
-      ctx.fillStyle = k === "CREDITS BANKED" ? "#f4d03f" : "#fff"; ctx.fillText(v, PW / 2 + 130, 230 + i * 34);
+      const y = 132 + i * 40 + (i >= 4 ? 12 : 0);
+      PF.draw(ctx, k, cx - 16, y, {
+        scale: 2, align: "right", color: "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, v, cx + 16, y, {
+        scale: 2, color: k === "CREDITS BANKED" ? "#f4d03f" : "#ffffff", shadow: "#02050c", shadowOff: 1,
+      });
+      if (i === 3) UI.rule(ctx, cx - 160, y + 32, 320, "#c98f3a");
     });
-    ctx.font = "bold 18px monospace"; ctx.fillStyle = "#7df9ff";
     const modeLbl = RUN ? (RUN.mode === "campaign" ? "SHOP" : RUN.mode === "arcade" ? "NEXT LEVEL" : RUN.mode === "endless" ? "REST SHOP" : RUN.mode === "super" ? "REWARDS" : "CONTINUE") : "SHOP";
-    ctx.fillText("R / ENTER — " + modeLbl, PW / 2, 486);
-    ctx.fillText("T / ESC — TITLE", PW / 2, 518);
-    ctx.textAlign = "left";
+    UI.prompt(ctx, "R / ENTER — " + modeLbl, cx, 452, runTime, "#7df9ff");
+    PF.draw(ctx, "T / ESC — TITLE", cx, 496, {
+      scale: 2, align: "center", color: "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+    });
   }
 
   // ---------- render ----------
@@ -4224,7 +4347,7 @@
     const shakeAmt = (save.settings && save.settings.shake) || 1;
     if (shakeT > 0) ctx.translate(rand(-shakeMag, shakeMag) * shakeAmt, rand(-shakeMag, shakeMag) * shakeAmt);
     drawBackground();
-    const menuScreens = ["title", "shop", "endcard", "map", "intro", "cubes", "diffselect", "arcadeselect", "timedselect", "endlessselect", "challenges", "settings", "modpick", "creditsroll", "rewards", "ngconfirm", "scoreentry"];
+    const menuScreens = ["title", "shop", "endcard", "map", "intro", "cubes", "diffselect", "arcadeselect", "timedselect", "endlessselect", "challenges", "settings", "modpick", "creditsroll", "rewards", "ngconfirm", "scoreentry", "timedover"];
     if (!menuScreens.includes(screen)) drawEntities();
     ctx.restore();
     if (screen === "play" || screen === "pause") drawHUD();
@@ -4246,16 +4369,33 @@
     else if (screen === "modpick") drawModPick();
     else if (screen === "creditsroll") drawCreditsRoll();
     else if (screen === "rewards") drawRewards();
-    else if (screen === "ngconfirm") { drawPanel("NEW GAME+"); ctx.fillStyle = "#e8fbff"; ctx.font = "15px monospace"; ctx.textAlign = "center"; ctx.fillText("Keep ship / credits / Datacubes / unlocks. Difficulty +1 tier.", PW / 2, 300); ctx.fillText("Modifiers reset. Campaign nodes reset.", PW / 2, 328); ctx.fillStyle = "#7df9ff"; ctx.font = "bold 18px monospace"; ctx.fillText("ENTER — BEGIN NG+ · ESC — back", PW / 2, 400); ctx.textAlign = "left"; }
+    else if (screen === "ngconfirm") {
+      drawPanel("NEW GAME+");
+      const cx = PW / 2;
+      UI.icon(ctx, "star", cx, 122, 32, "#ffd166");
+      PF.draw(ctx, "Keep ship, credits, Datacubes and unlocks.", cx, 180, {
+        scale: 2, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, "Difficulty increases by one tier.", cx, 212, {
+        scale: 2, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+      });
+      PF.draw(ctx, "Modifiers and campaign nodes reset.", cx, 244, {
+        scale: 2, align: "center", color: "#e8fbff", shadow: "#02050c", shadowOff: 1,
+      });
+      UI.prompt(ctx, "ENTER — BEGIN NG+", cx, 350, runTime, "#7df9ff");
+      PF.draw(ctx, "ESC — back", cx, 394, {
+        scale: 2, align: "center", color: "#9fb3bd", shadow: "#02050c", shadowOff: 1,
+      });
+    }
     else if (screen === "scoreentry") drawScoreEntry();
     else if (screen === "timedover") drawTimedOver();
     if (screen === "play" && touchEnabled()) drawTouchUI();
     if (save.muted) {
-      ctx.fillStyle = "#8fa3ad"; ctx.font = "11px monospace"; ctx.textAlign = "right";
-      ctx.fillText("MUTED (M)", PW - 8, PH - 8); ctx.textAlign = "left";
+      PF.draw(ctx, "MUTED (M)", PW - 10, (screen === "play" || screen === "pause") ? 64 : PH - 12, {
+        scale: 1, align: "right", color: "#ffb347", shadow: "#02050c", shadowOff: 1,
+      });
     }
   }
-
   // ---------- loop (fixed 60Hz accumulator) ----------
   let last = performance.now(), acc = 0;
   const STEP = 1 / 60;
